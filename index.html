@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fórmula de Euler: Síntesis de Sinusoides</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .main-card { background: white; border: 1px solid #e2e8f0; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); }
+        .math-text { font-family: 'Cambria', 'Times New Roman', serif; }
+        canvas { cursor: crosshair; }
+        .btn-active { background: #4f46e5 !important; color: white !important; }
+        
+        .math-frac { display: inline-block; vertical-align: middle; text-align: center; font-size: 0.85em; margin: 0 0.2em; line-height: 1.1; }
+        .math-frac span { display: block; padding: 0.1em; }
+        .math-frac span.bottom { border-top: 1px solid currentColor; }
+        .live-math-box { font-family: 'Cambria', 'Times New Roman', serif; font-size: 1.15rem; letter-spacing: 0.02em; }
+        
+        /* Ocultar scrollbar pero permitir scroll en la fórmula */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Animación para el operador j */
+        @keyframes pulse-glow {
+            0% { text-shadow: 0 0 5px #f59e0b, 0 0 10px #f59e0b; opacity: 0.8; }
+            50% { text-shadow: 0 0 20px #f59e0b, 0 0 30px #f59e0b; opacity: 1; transform: scale(1.15); }
+            100% { text-shadow: 0 0 5px #f59e0b, 0 0 10px #f59e0b; opacity: 0.8; transform: scale(1); }
+        }
+        .animate-pulse-glow {
+            animation: pulse-glow 0.8s ease-in-out infinite;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-2xl font-extrabold text-slate-900">Fórmula de Euler: <span class="text-indigo-600">Síntesis de Sinusoides</span></h1>
+                <p class="text-slate-500 text-sm font-medium">Visualización interactiva de cómo se forman las señales reales (seno y coseno) sumando exponenciales complejas conjugadas.</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="preset('cos')" id="btnCos" disabled class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold shadow-sm opacity-50 cursor-not-allowed transition-all">Modo Coseno</button>
+                <button onclick="preset('sin')" id="btnSin" disabled class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold shadow-sm opacity-50 cursor-not-allowed transition-all">Modo Seno</button>
+                <button onclick="resetSim()" id="btnMainReset" disabled class="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold shadow-sm opacity-50 cursor-not-allowed transition-all">Reiniciar</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="main-card p-5 flex flex-col justify-center">
+                <div class="flex justify-between mb-2">
+                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-widest">Frecuencia (f)</span>
+                    <span class="text-sm font-bold text-indigo-600">f = <span id="valF">1.0</span> Hz</span>
+                </div>
+                <input id="rangeF" type="range" min="0.1" max="4.0" step="0.1" value="1.0" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+                
+                <div class="mt-4 pt-4 border-t border-slate-100">
+                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-widest block mb-2">Reproducción</span>
+                    <div class="flex gap-2 mb-3">
+                        <button onclick="resumeSim()" id="btnResume" class="flex-1 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors">▶ Reanudar</button>
+                        <button onclick="pauseSim()" id="btnPause" class="flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors">⏸ Pausar</button>
+                        <button onclick="resetSim()" id="btnResetPlay" class="flex-1 py-1.5 bg-slate-800 text-white text-[11px] font-bold rounded hover:bg-slate-700 transition-colors shadow-sm">🔄 Reiniciar</button>
+                    </div>
+
+                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-widest block mb-1">Velocidad de Simulación</span>
+                    <div class="flex gap-1">
+                        <button onclick="setSpeed(0.25, 'btnSpd1')" id="btnSpd1" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">0.25x</button>
+                        <button onclick="setSpeed(0.5, 'btnSpd2')" id="btnSpd2" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">0.5x</button>
+                        <button onclick="setSpeed(1.0, 'btnSpd3')" id="btnSpd3" class="flex-1 py-1 bg-indigo-500 text-white text-[10px] font-bold rounded shadow-sm transition-colors">1x</button>
+                        <button onclick="setSpeed(2.0, 'btnSpd4')" id="btnSpd4" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">2x</button>
+                        <button onclick="setSpeed(4.0, 'btnSpd5')" id="btnSpd5" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">4x</button>
+                    </div>
+                </div>
+
+                <p id="statusMsg" class="text-[10px] mt-4 font-bold text-slate-500 uppercase tracking-tighter text-center bg-slate-100 py-1 rounded">Estado: Esperando inicio</p>
+            </div>
+            
+            <div class="main-card p-5 md:col-span-2 bg-slate-900 text-slate-100 flex items-center justify-center overflow-x-auto no-scrollbar">
+                <div id="formulaContainer" class="text-lg md:text-xl font-medium math-text whitespace-nowrap px-4 text-slate-400 animate-pulse">
+                    <span class="font-sans text-sm">Cargando motor matemático...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="main-card p-6 flex flex-col">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-extrabold text-slate-800 text-sm uppercase tracking-wider">Plano Complejo</h3>
+                </div>
+                
+                <div id="liveValues" class="mb-6 bg-slate-50 border border-slate-200 p-4 rounded-xl flex flex-col items-center justify-center live-math-box text-slate-700 shadow-inner min-h-[120px]">
+                    <span class="text-sm font-sans text-slate-400">Datos no disponibles</span>
+                </div>
+
+                <div class="relative flex justify-center flex-grow items-center">
+                    <canvas id="complexCanvas" width="300" height="300" class="max-w-full"></canvas>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-6">
+                <div class="main-card p-6 flex-grow">
+                    <h3 class="font-extrabold text-slate-800 text-sm uppercase tracking-wider mb-4">Osciloscopio (Componentes)</h3>
+                    <div style="height: 180px;"><canvas id="compChart"></canvas></div>
+                </div>
+                <div class="main-card p-6 flex-grow border-l-4 border-l-emerald-500">
+                    <h3 class="font-extrabold text-emerald-800 text-sm uppercase tracking-wider mb-4">Resultado Final</h3>
+                    <div style="height: 180px;"><canvas id="resultChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('complexCanvas');
+        const ctx = canvas.getContext('2d');
+        const rangeF = document.getElementById('rangeF');
+        const valF = document.getElementById('valF');
+        const statusMsg = document.getElementById('statusMsg');
+        const liveValues = document.getElementById('liveValues');
+        
+        let f = 1.0;
+        let time = 0;
+        let maxTime = 2.0; 
+        let currentMode = 'cos';
+        
+        let simInitialized = false; // Controla si la simulación ya arrancó
+        let isStopped = false;
+        let isUserPaused = false;
+        let speedMultiplier = 1.0; 
+        
+        let lastCrit = -1;
+        let pauseFrames = 0;
+
+        // Variables para la animación interactiva de rotación
+        let isAnimatingPhase = false;
+        let phaseAnimationProgress = 1.0;
+
+        let compChart, resultChart;
+        let historyReal = [], historyImag = [], historySum = [];
+        let critReal = [], critImag = [], critSum = [];
+
+        function initCharts() {
+            const getTooltipConfig = () => ({
+                backgroundColor: 'rgba(30, 41, 59, 0.95)',
+                titleFont: { family: 'monospace', size: 12 },
+                bodyFont: { family: 'monospace', size: 13, weight: 'bold' },
+                padding: 12,
+                cornerRadius: 8,
+                callbacks: {
+                    title: (ctx) => `Tiempo: ${ctx[0].parsed.x.toFixed(3)}s`,
+                    label: (ctx) => {
+                        let val = ctx.parsed.y.toFixed(3);
+                        let lbl = ctx.dataset.label;
+                        if (lbl.includes('Crit')) {
+                            let type = lbl.replace('Crit', '');
+                            let anglePi = ((ctx.parsed.x * 2 * Math.PI * f) % (2 * Math.PI)) / Math.PI;
+                            return [
+                                `📌 EVENTO CRÍTICO (${type})`,
+                                `Fase (θ): ${anglePi.toFixed(2)}π rad`,
+                                `Amplitud: ${val}`
+                            ];
+                        }
+                        return `${lbl}: ${val}`;
+                    }
+                }
+            });
+
+            const commonOptions = {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                scales: { 
+                    x: { type: 'linear', min: 0, max: 2.0, title: { display: true, text: 'Tiempo (s)', font: { size: 10, weight: 'bold' } }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 9 }, maxTicksLimit: 8 } }, 
+                    y: { min: -1.2, max: 1.2, grid: { color: '#f1f5f9' } } 
+                },
+                interaction: { mode: 'nearest', intersect: true },
+                plugins: { legend: { display: false }, tooltip: getTooltipConfig() }
+            };
+
+            compChart = new Chart(document.getElementById('compChart'), {
+                type: 'line',
+                data: {
+                    datasets: [
+                        { label: 'Real', borderColor: '#4f46e5', borderWidth: 2, data: [], pointRadius: 0, pointHitRadius: 5, pointHoverRadius: 0 },
+                        { label: 'Imag', borderColor: '#f43f5e', borderWidth: 1, borderDash: [5,5], data: [], pointRadius: 0, pointHitRadius: 5, pointHoverRadius: 0 },
+                        { label: 'CritReal', borderColor: '#3730a3', backgroundColor: '#818cf8', borderWidth: 2, data: [], pointRadius: 6, pointHoverRadius: 9, pointHitRadius: 25, showLine: false },
+                        { label: 'CritImag', borderColor: '#9f1239', backgroundColor: '#fb7185', borderWidth: 2, data: [], pointRadius: 6, pointHoverRadius: 9, pointHitRadius: 25, showLine: false }
+                    ]
+                },
+                options: JSON.parse(JSON.stringify(commonOptions))
+            });
+
+            compChart.options.plugins.tooltip = getTooltipConfig();
+
+            resultChart = new Chart(document.getElementById('resultChart'), {
+                type: 'line',
+                data: {
+                    datasets: [
+                        { label: 'Suma', borderColor: '#10b981', borderWidth: 3, fill: true, backgroundColor: '#10b98110', data: [], pointRadius: 0, pointHitRadius: 5, pointHoverRadius: 0 },
+                        { label: 'CritSuma', borderColor: '#065f46', backgroundColor: '#34d399', borderWidth: 2, data: [], pointRadius: 6, pointHoverRadius: 9, pointHitRadius: 25, showLine: false }
+                    ]
+                },
+                options: JSON.parse(JSON.stringify(commonOptions))
+            });
+            
+            resultChart.options.plugins.tooltip = getTooltipConfig();
+        }
+
+        function setSpeed(val, btnId) {
+            speedMultiplier = val;
+            for(let i=1; i<=5; i++) {
+                document.getElementById('btnSpd' + i).className = "flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors";
+            }
+            document.getElementById(btnId).className = "flex-1 py-1 bg-indigo-500 text-white text-[10px] font-bold rounded shadow-sm transition-colors";
+        }
+
+        function pauseSim() {
+            if (!simInitialized || isStopped) return;
+            isUserPaused = true;
+            document.getElementById('btnPause').className = "flex-1 py-1.5 bg-amber-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
+            document.getElementById('btnResume').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
+            if (!isAnimatingPhase) {
+                statusMsg.innerText = "Estado: Pausado por Usuario";
+                statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
+            }
+        }
+
+        function resumeSim() {
+            if (!simInitialized || isStopped) return;
+            isUserPaused = false;
+            document.getElementById('btnResume').className = "flex-1 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
+            document.getElementById('btnPause').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
+            
+            if (!isAnimatingPhase) {
+                if (pauseFrames > 0) {
+                    statusMsg.innerText = "Estado: Punto Crítico";
+                    statusMsg.className = "text-[10px] mt-4 font-bold text-amber-500 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
+                } else {
+                    statusMsg.innerText = "Estado: En marcha";
+                    statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
+                }
+            }
+        }
+
+        function resetSim() {
+            f = parseFloat(rangeF.value);
+            valF.innerText = f.toFixed(1);
+            
+            time = 0;
+            lastCrit = -1;
+            pauseFrames = 0;
+            isStopped = false;
+            
+            historyReal = []; historyImag = []; historySum = [];
+            critReal = []; critImag = []; critSum = [];
+            
+            maxTime = 2.0; 
+            
+            compChart.options.scales.x.max = maxTime;
+            resultChart.options.scales.x.max = maxTime;
+            compChart.update('none');
+            resultChart.update('none');
+
+            if (isUserPaused) {
+                document.getElementById('btnPause').className = "flex-1 py-1.5 bg-amber-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
+                document.getElementById('btnResume').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
+                if (!isAnimatingPhase) {
+                    statusMsg.innerText = "Estado: Pausado por Usuario";
+                    statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
+                }
+            } else {
+                document.getElementById('btnResume').className = "flex-1 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
+                document.getElementById('btnPause').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
+                if (!isAnimatingPhase) {
+                    statusMsg.innerText = "Estado: En marcha";
+                    statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
+                }
+            }
+
+            if (isAnimatingPhase) {
+                statusMsg.innerText = "Estado: Aplicando Operador (-j / +j)";
+                statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
+            }
+            
+            updateFormula();
+            drawComplexPlane();
+        }
+
+        function preset(mode) {
+            currentMode = mode;
+            document.getElementById('btnCos').classList.toggle('btn-active', mode === 'cos');
+            document.getElementById('btnSin').classList.toggle('btn-active', mode === 'sin');
+            
+            if (mode === 'sin') {
+                isAnimatingPhase = true;
+                phaseAnimationProgress = -0.5; 
+            } else {
+                isAnimatingPhase = false;
+                phaseAnimationProgress = 1.0;
+            }
+
+            resetSim();
+
+            // Arrancar el bucle principal si es la primera vez
+            if (!simInitialized) {
+                simInitialized = true;
+                requestAnimationFrame(loop);
+            }
+        }
+
+        function updateFormula() {
+            const container = document.getElementById('formulaContainer');
+            container.classList.remove('animate-pulse'); // Quitamos la animación de carga
+
+            let tex = currentMode === 'cos' ? 
+                "\\cos(2\\pi f t) = \\frac{e^{j2\\pi f t} + e^{-j2\\pi f t}}{2}" :
+                "\\sin(2\\pi f t) = -j\\left(\\frac{e^{j2\\pi f t} - e^{-j2\\pi f t}}{2}\\right) = \\frac{e^{j(2\\pi f t - \\frac{\\pi}{2})} + e^{-j(2\\pi f t - \\frac{\\pi}{2})}}{2}";
+            
+            container.innerHTML = `\\[ ${tex} \\]`;
+            
+            if (window.MathJax && window.MathJax.typesetPromise) {
+                MathJax.typesetClear([container]);
+                MathJax.typesetPromise([container]).catch(function(err) {
+                    console.error('Error de MathJax:', err);
+                });
+            }
+        }
+
+        function formatMathString(isCos, isPos, anglePi, re, im) {
+            const frac = `<span class="math-frac"><span>1</span><span class="bottom">2</span></span>`;
+            let coeff = frac;
+            
+            if (!isCos) {
+                let jSign = isPos ? '-j' : '+j';
+                let glowClass = isAnimatingPhase ? 'text-amber-500 font-extrabold animate-pulse-glow mx-1' : 'mx-1 font-bold';
+                coeff = `<span class="transition-colors duration-300 ${glowClass}">${jSign}</span>${frac}`;
+            }
+
+            const expSign = isPos ? '+' : '-';
+            const jSignIm = im >= 0 ? '+' : '-';
+            
+            return `
+                <div class="flex items-center gap-3 mb-1">
+                    <div class="w-40 text-right">${coeff} e<sup>${expSign}j ${anglePi.toFixed(2)}π</sup></div>
+                    <div class="w-4 text-center">=</div>
+                    <div class="w-32 text-left font-bold ${isPos ? 'text-indigo-600' : 'text-rose-600'}">
+                        ${re.toFixed(3)} ${jSignIm} j${Math.abs(im).toFixed(3)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function drawComplexPlane() {
+            const cx = canvas.width / 2, cy = canvas.height / 2, scale = 110;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy);
+            ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height); ctx.stroke();
+
+            ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.beginPath();
+            ctx.arc(cx, cy, scale, 0, 2 * Math.PI); ctx.stroke();
+
+            // Si la simulación aún no inicia y no estamos animando fase, dibujamos el esqueleto vacío
+            if (!simInitialized) {
+                return;
+            }
+
+            let angle = time * 2 * Math.PI * f;
+            let re1, im1, re2, im2;
+            let offset1 = 0, offset2 = 0;
+
+            if (currentMode === 'cos') {
+                re1 = Math.cos(angle) * 0.5; im1 = Math.sin(angle) * 0.5;
+                re2 = Math.cos(-angle) * 0.5; im2 = Math.sin(-angle) * 0.5;
+            } else {
+                if (isAnimatingPhase) {
+                    let actualRotationProgress = Math.max(0, phaseAnimationProgress);
+                    let easeProgress = actualRotationProgress < 0.5 
+                        ? 2 * actualRotationProgress * actualRotationProgress 
+                        : 1 - Math.pow(-2 * actualRotationProgress + 2, 2) / 2;
+                    
+                    offset1 = -Math.PI / 2 * easeProgress;
+                    offset2 = Math.PI / 2 * easeProgress;
+                } else {
+                    offset1 = -Math.PI / 2;
+                    offset2 = Math.PI / 2;
+                }
+
+                re1 = Math.cos(angle + offset1) * 0.5;
+                im1 = Math.sin(angle + offset1) * 0.5;
+                re2 = Math.cos(-angle + offset2) * 0.5;
+                im2 = Math.sin(-angle + offset2) * 0.5;
+            }
+
+            drawVector(cx, cy, cx + re1 * scale * 2, cy - im1 * scale * 2, '#4f46e5', 3);
+            drawVector(cx, cy, cx + re2 * scale * 2, cy - im2 * scale * 2, '#f43f5e', 3);
+
+            const sumRe = re1 + re2;
+            const sumIm = im1 + im2;
+            drawVector(cx, cy, cx + sumRe * scale * 2, cy - sumIm * scale * 2, '#10b981', 4);
+
+            const anglePi = (angle % (2 * Math.PI)) / Math.PI;
+            let htmlContent = formatMathString(currentMode === 'cos', true, anglePi, re1, im1);
+            htmlContent += formatMathString(currentMode === 'cos', false, anglePi, re2, im2);
+            
+            htmlContent += `
+                <div class="flex items-center gap-3 mt-1 pt-1 border-t border-slate-300">
+                    <div class="w-40 text-right font-bold text-slate-500">Suma Real</div>
+                    <div class="w-4 text-center text-slate-500">=</div>
+                    <div class="w-32 text-left font-bold text-emerald-600">
+                        ${sumRe.toFixed(3)} ${sumIm >= 0 ? '+' : '-'} j${Math.abs(sumIm).toFixed(3)}
+                    </div>
+                </div>
+            `;
+            liveValues.innerHTML = htmlContent;
+
+            let isCriticalPoint = pauseFrames > 0 && pauseFrames === Math.round(40 / speedMultiplier); 
+
+            if (time <= maxTime && !isAnimatingPhase) {
+                historyReal.push({x: time, y: sumRe});
+                historyImag.push({x: time, y: sumIm});
+                historySum.push({x: time, y: sumRe});
+
+                if (isCriticalPoint) {
+                    critReal.push({x: time, y: sumRe});
+                    critImag.push({x: time, y: sumIm});
+                    critSum.push({x: time, y: sumRe});
+                }
+            } else if (time > maxTime) {
+                isStopped = true;
+                statusMsg.innerText = "Estado: Simulación Finalizada (2s)";
+                statusMsg.className = "text-[10px] mt-4 font-bold text-rose-600 uppercase tracking-tighter text-center bg-rose-50 py-1 rounded";
+            }
+
+            compChart.data.datasets[0].data = historyReal;
+            compChart.data.datasets[1].data = historyImag;
+            compChart.data.datasets[2].data = critReal;
+            compChart.data.datasets[3].data = critImag;
+            
+            resultChart.data.datasets[0].data = historySum;
+            resultChart.data.datasets[1].data = critSum;
+            
+            compChart.update('none');
+            resultChart.update('none');
+        }
+
+        function drawVector(x1, y1, x2, y2, color, width) {
+            ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+            ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.fillStyle = color; ctx.beginPath();
+            const a = Math.atan2(y2-y1, x2-x1);
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2-12*Math.cos(a-0.4), y2-12*Math.sin(a-0.4));
+            ctx.lineTo(x2-12*Math.cos(a+0.4), y2-12*Math.sin(a+0.4));
+            ctx.fill();
+        }
+
+        function loop() {
+            if (!simInitialized) return; // Salvaguardia para no correr si no se ha iniciado
+
+            if (isAnimatingPhase) {
+                phaseAnimationProgress += 0.015; 
+                if (phaseAnimationProgress >= 1.0) {
+                    phaseAnimationProgress = 1.0;
+                    isAnimatingPhase = false;
+                    
+                    if (isUserPaused) {
+                        statusMsg.innerText = "Estado: Pausado por Usuario";
+                        statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
+                    } else {
+                        statusMsg.innerText = "Estado: En marcha";
+                        statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
+                    }
+                }
+                drawComplexPlane();
+            } else if (!isStopped && !isUserPaused) {
+                if (pauseFrames > 0) {
+                    pauseFrames--;
+                } else {
+                    let timeStep = 0.007 * speedMultiplier; 
+                    
+                    time += timeStep;
+                    
+                    let currentAngle = time * 2 * Math.PI * f;
+                    let targetCrit = Math.floor(currentAngle / (Math.PI / 2));
+                    
+                    if (targetCrit > lastCrit && lastCrit !== -1) {
+                        time = (targetCrit * Math.PI / 2) / (2 * Math.PI * f);
+                        lastCrit = targetCrit;
+                        
+                        pauseFrames = Math.round(40 / speedMultiplier); 
+                        
+                        statusMsg.innerText = "Estado: Punto Crítico";
+                        statusMsg.className = "text-[10px] mt-4 font-bold text-amber-500 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
+                    } else {
+                        if (lastCrit === -1) lastCrit = targetCrit;
+                        if (pauseFrames === 0 && !isStopped) {
+                            statusMsg.innerText = "Estado: En marcha";
+                            statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
+                        }
+                    }
+                }
+                drawComplexPlane();
+            }
+            requestAnimationFrame(loop);
+        }
+
+        rangeF.addEventListener('input', resetSim);
+        initCharts();
+        
+        // Ciclo de verificación para asegurar que MathJax está listo antes de habilitar todo
+        function checkReadyState() {
+            if (window.MathJax && window.MathJax.typesetPromise) {
+                // Habilitar botones visual y funcionalmente
+                const enableBtn = (id, hoverClass) => {
+                    const btn = document.getElementById(id);
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    btn.classList.add(hoverClass);
+                };
+                
+                enableBtn('btnCos', 'hover:bg-slate-50');
+                enableBtn('btnSin', 'hover:bg-slate-50');
+                enableBtn('btnMainReset', 'hover:bg-slate-700');
+
+                // Actualizar mensajes iniciales
+                document.getElementById('formulaContainer').innerHTML = '<span class="text-slate-500 font-sans text-sm">Sistemas listos. Selecciona Modo Coseno o Modo Seno para iniciar la simulación.</span>';
+                document.getElementById('formulaContainer').classList.remove('animate-pulse');
+                
+                // Dibujar el canvas por primera vez (vacío, solo ejes)
+                drawComplexPlane();
+            } else {
+                setTimeout(checkReadyState, 100);
+            }
+        }
+
+        // Iniciar la verificación de carga
+        checkReadyState();
+
+    </script>
+</body>
+</html>
