@@ -4,7 +4,7 @@ Simulador web interactivo que muestra cómo una **sinusoide real** se construye 
 
 Pensado como apoyo para **TEL231 – Sistemas de Telecomunicaciones** (USM), pero sirve para cualquier curso de señales y sistemas.
 
-**▶ Demo en línea:** https://manueldelahoz.github.io/formula-de-euler/
+**▶ Demo en línea:** https://manueldelahoz.github.io/euler-sintesis-de-sinusoides/
 
 ![Captura del simulador en modo seno](docs/captura.png)
 
@@ -51,12 +51,12 @@ $$
 ## Cómo usarlo
 
 ### En línea
-Abre la [demo en GitHub Pages](https://manueldelahoz.github.io/formula-de-euler/).
+Abre la [demo en GitHub Pages](https://manueldelahoz.github.io/euler-sintesis-de-sinusoides/).
 
 ### En local
 ```bash
-git clone https://github.com/ManuelDeLaHoz/formula-de-euler.git
-cd formula-de-euler
+git clone https://github.com/ManuelDeLaHoz/euler-sintesis-de-sinusoides.git
+cd euler-sintesis-de-sinusoides
 # Abre index.html con doble clic, o sirve la carpeta:
 python -m http.server 8000   # y visita http://localhost:8000
 ```
@@ -106,6 +106,11 @@ Mover cualquier deslizador reinicia el trazado en t = 0.
 ├── LICENSE
 └── README.md
 ```
+
+## Otros simuladores
+
+- [Emisión estimulada interactiva](https://manueldelahoz.github.io/emision-estimulada-interactiva/): sistema láser de tres niveles con absorción, emisión espontánea y estimulada, inversión de población y umbral láser.
+- [Fórmula de Euler interactiva](https://manueldelahoz.github.io/formula-de-euler-interactiva/): e^{jθ} en el círculo unitario, con ángulos, proyecciones cos/sin y vueltas.
 
 ## Licencia
 
