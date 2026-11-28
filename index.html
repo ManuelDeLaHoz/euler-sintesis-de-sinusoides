@@ -1,547 +1,861 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Fórmula de Euler: Síntesis de Sinusoides</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
-    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <meta name="description" content="Simulador interactivo: cómo una sinusoide real se construye sumando dos exponenciales complejas conjugadas (fórmula de Euler), con fasores, osciloscopio y espectro bilateral.">
+    <script>
+        // Tema guardado (antes de pintar, para evitar parpadeo)
+        try { const t = localStorage.getItem('euler-theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
+        // MathJax es opcional: si no carga, las fórmulas se muestran en HTML simple
+        window.MathJax = {
+            tex: { inlineMath: [['\\(', '\\)']] },
+            chtml: { scale: 1.05 },
+            startup: {
+                typeset: false,
+                ready() {
+                    MathJax.startup.defaultReady();
+                    MathJax.startup.promise.then(() => { if (window.onMathReady) window.onMathReady(); else window.__mathPending = true; });
+                }
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
     <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #1e293b; }
-        .main-card { background: white; border: 1px solid #e2e8f0; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); }
-        .math-text { font-family: 'Cambria', 'Times New Roman', serif; }
-        canvas { cursor: crosshair; }
-        .btn-active { background: #4f46e5 !important; color: white !important; }
-        
-        .math-frac { display: inline-block; vertical-align: middle; text-align: center; font-size: 0.85em; margin: 0 0.2em; line-height: 1.1; }
-        .math-frac span { display: block; padding: 0.1em; }
-        .math-frac span.bottom { border-top: 1px solid currentColor; }
-        .live-math-box { font-family: 'Cambria', 'Times New Roman', serif; font-size: 1.15rem; letter-spacing: 0.02em; }
-        
-        /* Ocultar scrollbar pero permitir scroll en la fórmula */
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-        /* Animación para el operador j */
-        @keyframes pulse-glow {
-            0% { text-shadow: 0 0 5px #f59e0b, 0 0 10px #f59e0b; opacity: 0.8; }
-            50% { text-shadow: 0 0 20px #f59e0b, 0 0 30px #f59e0b; opacity: 1; transform: scale(1.15); }
-            100% { text-shadow: 0 0 5px #f59e0b, 0 0 10px #f59e0b; opacity: 0.8; transform: scale(1); }
+        :root {
+            --bg: #f1f5f9; --card: #ffffff; --card-2: #f8fafc; --border: #e2e8f0; --text: #1e293b; --muted: #64748b;
+            --grid: #eef2f7; --axis: #94a3b8;
+            --pos: #4f46e5; --neg: #e11d48; --sum: #059669; --accent: #d97706;
+            --banner: #0f172a; --banner-text: #e2e8f0; --shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+            --btn: #ffffff; --btn-hover: #f1f5f9; --on-bg: #4f46e5; --on-text: #fff;
+            --toolbar-bg: rgba(255, 255, 255, 0.94);
+            --gap: 12px;
         }
-        .animate-pulse-glow {
-            animation: pulse-glow 0.8s ease-in-out infinite;
-            display: inline-block;
+        [data-theme="dark"] {
+            --bg: #121212; --card: #1a1a1a; --card-2: #222222; --border: #333333; --text: #e5e7eb; --muted: #9ca3af;
+            --grid: #262626; --axis: #555555;
+            --pos: #818cf8; --neg: #fb7185; --sum: #34d399; --accent: #fbbf24;
+            --banner: #0b0b0b; --banner-text: #e5e7eb; --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+            --btn: #2a2a2a; --btn-hover: #363636; --on-bg: #4f46e5; --on-text: #fff;
+            --toolbar-bg: rgba(18, 18, 18, 0.94);
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; background: var(--bg); color: var(--text); }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; transition: background-color 0.2s; }
+
+        /* ============ Base (móvil: la página se desplaza) ============ */
+        .app { display: flex; flex-direction: column; gap: var(--gap); padding: 10px; max-width: 1800px; margin: 0 auto; }
+        .side { display: contents; }
+        .topbar { order: 0; } .formula-panel { order: 1; } .plane-panel { order: 2; } .params-panel { order: 3; }
+        .result-panel { order: 4; } .comp-panel { order: 5; } .spectrum-panel { order: 6; } footer { order: 7; }
+
+        .topbar { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; position: relative; z-index: 20; }
+        .titles { flex: 1 1 0; min-width: 0; }
+        h1 { margin: 0; font-size: clamp(1.1em, 2.2vw, 1.55em); line-height: 1.2; font-weight: 800; }
+        h1 .hl { color: var(--pos); }
+        .subtitle { color: var(--muted); font-size: 0.85em; margin-top: 2px; }
+
+        details.guide { position: relative; }
+        details.guide summary { list-style: none; cursor: pointer; font-weight: 700; background: var(--btn); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 0.9em; white-space: nowrap; }
+        details.guide summary::-webkit-details-marker { display: none; }
+        .guide-body { position: absolute; right: 0; top: calc(100% + 6px); width: min(560px, calc(100vw - 20px)); max-height: 70vh; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; box-shadow: 0 12px 40px rgba(0,0,0,0.25); font-size: 0.9em; }
+        .guide-body ol { margin: 4px 0 8px; padding-left: 20px; line-height: 1.5; }
+        .guide-body p { margin: 6px 0; color: var(--muted); }
+        .guide-body a { color: var(--pos); }
+        kbd { background: var(--card-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 0.85em; font-family: inherit; }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+        .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 6px; min-height: 22px; }
+        .panel-title { font-weight: 800; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+        .canvas-box { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+        canvas { display: block; touch-action: pan-y; }
+
+        .legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 0.75em; color: var(--muted); }
+        .legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+        .sw { width: 16px; height: 0; border-top: 2.5px solid; display: inline-block; }
+        .sw.dash { border-top-style: dashed; } .sw.dot { border-top-style: dotted; }
+
+        /* Fórmula */
+        .formula-panel { background: var(--banner); color: var(--banner-text); border-color: var(--banner); }
+        #formula { min-height: 58px; display: flex; align-items: center; justify-content: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding: 4px 6px 6px; font-family: 'Cambria', 'Times New Roman', serif; font-size: 1.15em; white-space: nowrap; }
+        #formula mjx-container { margin: 0 !important; }
+        #formula-values { text-align: center; font-size: 0.82em; color: #94a3b8; font-family: 'Consolas', 'Courier New', monospace; margin-top: 2px; }
+        #formula-values b { color: #e2e8f0; }
+        .frac { display: inline-block; vertical-align: middle; text-align: center; font-size: 0.85em; margin: 0 0.2em; line-height: 1.15; }
+        .frac > span { display: block; padding: 0 0.15em; }
+        .frac > span + span { border-top: 1px solid currentColor; }
+
+        /* Valores en vivo */
+        #status { font-size: 0.8em; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        #status.run { color: var(--sum); } #status.crit { color: var(--accent); } #status.pause { color: var(--accent); } #status.end { color: var(--neg); } #status.anim { color: var(--accent); }
+        .live { margin-top: 8px; background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-family: 'Cambria', 'Times New Roman', serif; font-size: 0.98em; }
+        .live-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 1px 0; }
+        .live-row .val { font-family: 'Consolas', 'Courier New', monospace; font-weight: 700; font-size: 0.9em; white-space: nowrap; }
+        .live-row.sum { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 3px; }
+        .c-pos { color: var(--pos); } .c-neg { color: var(--neg); } .c-sum { color: var(--sum); }
+        .op { font-weight: 800; }
+        .op.glow { color: var(--accent); animation: glow 0.8s ease-in-out infinite; display: inline-block; }
+        @keyframes glow { 0%, 100% { text-shadow: 0 0 4px var(--accent); transform: scale(1); } 50% { text-shadow: 0 0 14px var(--accent); transform: scale(1.12); } }
+
+        /* Parámetros */
+        .params-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 18px; }
+        .param label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.85em; margin-bottom: 2px; }
+        .param output { font-family: 'Consolas', 'Courier New', monospace; font-weight: 700; color: var(--pos); white-space: nowrap; }
+        .param input[type=range] { width: 100%; margin: 2px 0; accent-color: var(--pos); }
+        .seg { display: flex; gap: 4px; }
+        .seg button { flex: 1; padding: 5px 0; font-size: 0.78em; border-radius: 6px; }
+
+        /* Botones */
+        button { font-family: inherit; font-weight: 700; color: var(--text); background: var(--btn); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: background-color 0.15s, color 0.15s, box-shadow 0.15s, transform 0.1s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        button:hover { background: var(--btn-hover); }
+        button:active { transform: scale(0.96); }
+        button:focus-visible { outline: 3px solid var(--pos); outline-offset: 2px; }
+        button[aria-pressed="true"] { background: var(--on-bg); color: var(--on-text); border-color: var(--on-bg); box-shadow: 0 2px 10px rgba(79, 70, 229, 0.35); }
+        #btn-play[aria-pressed="true"] { background: #f59e0b; border-color: #f59e0b; box-shadow: 0 2px 10px rgba(245, 158, 11, 0.35); }
+
+        /* Barra de controles: fija abajo en móvil */
+        .toolbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--toolbar-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--border); padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .toolbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 3px; min-height: 48px; font-size: 0.72em; line-height: 1.15; }
+        .toolbar .ico { font-size: 1.3em; line-height: 1; }
+        .toolbar kbd { display: none; }
+        .toolbar .sep { display: none; }
+
+        footer { color: var(--muted); font-size: 0.78em; text-align: center; }
+        footer a { color: var(--muted); }
+
+        @media (max-width: 699px) { .subtitle { display: none; } .live { font-size: 0.9em; } }
+
+        /* ============ Pantallas medianas (se desplaza, dos columnas) ============ */
+        @media (min-width: 700px) and (not ((min-width: 1000px) and (min-height: 560px))) {
+            .app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                   grid-template-areas: "head head" "formula formula" "plane side" "result comp" "foot foot"; }
+            .topbar { grid-area: head; } .formula-panel { grid-area: formula; } .plane-panel { grid-area: plane; }
+            .result-panel { grid-area: result; } .comp-panel { grid-area: comp; } footer { grid-area: foot; }
+            .side { grid-area: side; display: flex; flex-direction: column; gap: var(--gap); }
+            .spectrum-panel { flex: 1 1 auto; }
+            .params-grid { grid-template-columns: 1fr; }
+            .toolbar { grid-template-columns: repeat(8, 1fr); }
+        }
+
+        /* ============ Pantallas anchas: la app ocupa la ventana, sin desplazamiento ============ */
+        @media (min-width: 1000px) and (min-height: 560px) {
+            html, body { height: 100%; overflow: hidden; }
+            .app {
+                height: 100vh; height: 100dvh; max-width: 2200px; padding: 10px 14px 0;
+                display: grid; gap: var(--gap);
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) clamp(260px, 22vw, 340px);
+                grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr) auto;
+                grid-template-areas:
+                    "head    head    head"
+                    "formula formula side"
+                    "plane   comp    side"
+                    "plane   result  side"
+                    "tools   tools   tools";
+            }
+            .topbar { grid-area: head; } .formula-panel { grid-area: formula; } .plane-panel { grid-area: plane; }
+            .comp-panel { grid-area: comp; } .result-panel { grid-area: result; }
+            .side { grid-area: side; display: flex; flex-direction: column; gap: var(--gap); min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+            .params-panel { order: 0; flex: 0 0 auto; } .spectrum-panel { order: 1; flex: 1 1 auto; min-height: 180px; }
+            .params-grid { grid-template-columns: 1fr; gap: 6px; }
+            .panel .canvas-box { flex: 1 1 auto; }
+            footer { display: none; }
+            #status { max-width: 60%; }
+
+            .toolbar { grid-area: tools; position: static; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-top: none; padding: 0 0 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+            .toolbar button { flex-direction: row; gap: 7px; padding: 8px 13px; min-height: 0; font-size: 0.88em; }
+            .toolbar .ico { font-size: 1.05em; }
+            .toolbar kbd { display: inline; font-weight: 400; opacity: 0.75; }
+            .toolbar button[aria-pressed="true"] kbd { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.3); }
+            .toolbar .sep { display: block; width: 1px; background: var(--border); margin: 4px 4px; }
+        }
+        @media (min-width: 1000px) and (min-height: 560px) and (max-width: 1250px) {
+            .toolbar kbd, .toolbar .sep { display: none; }
+            .toolbar button { padding: 7px 10px; }
+        }
+        @media (min-width: 1000px) and (min-height: 560px) and (max-height: 900px) { .subtitle { display: none; } }
+        @media (min-width: 1000px) and (min-height: 560px) and (max-height: 720px) {
+            :root { --gap: 8px; }
+            .panel { padding: 8px 10px; }
+            #formula { min-height: 48px; font-size: 1.05em; }
+            .live { margin-top: 6px; padding: 4px 8px; font-size: 0.9em; }
         }
     </style>
 </head>
-<body class="p-4 md:p-8">
-
-    <div class="max-w-6xl mx-auto">
-        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-            <div>
-                <h1 class="text-2xl font-extrabold text-slate-900">Fórmula de Euler: <span class="text-indigo-600">Síntesis de Sinusoides</span></h1>
-                <p class="text-slate-500 text-sm font-medium">Visualización interactiva de cómo se forman las señales reales (seno y coseno) sumando exponenciales complejas conjugadas.</p>
+<body>
+<div class="app">
+    <header class="topbar">
+        <div class="titles">
+            <h1>Fórmula de Euler: <span class="hl">Síntesis de Sinusoides</span></h1>
+            <div class="subtitle">Una sinusoide real es la suma de dos exponenciales complejas conjugadas que giran en sentidos opuestos.</div>
+        </div>
+        <details class="guide">
+            <summary>📘 Guía</summary>
+            <div class="guide-body">
+                <ol>
+                    <li><b>Coseno.</b> Observa los dos fasores girando en sentidos opuestos: z₊ a +f (antihorario) y z₋ a −f (horario). Sus partes imaginarias son opuestas y se cancelan; sus partes reales se suman.</li>
+                    <li><b>Seno.</b> Pulsa <i>Seno</i>: el operador −j rota z₊ en −90° y z₋ en +90°. El resultado es la misma onda desplazada un cuarto de periodo.</li>
+                    <li><b>Fase y amplitud.</b> Mueve φ y A. Observa en el espectro bilateral que la magnitud |c<sub>k</sub>| = A/2 es par y la fase ∠c<sub>k</sub> = ±φ es impar (simetría conjugada).</li>
+                    <li><b>Suma geométrica.</b> Con <i>Cabeza-cola</i>, z₋ se dibuja desde la punta de z₊: la suma siempre cae sobre el eje real.</li>
+                    <li><b>Modo continuo.</b> La señal se sigue dibujando en una ventana de 2 s que se desplaza.</li>
+                </ol>
+                <p>Atajos: <kbd>Espacio</kbd> reproducir/pausar · <kbd>R</kbd> reiniciar · <kbd>C</kbd> coseno · <kbd>S</kbd> seno · <kbd>M</kbd> modo continuo · <kbd>H</kbd> cabeza-cola · <kbd>P</kbd> pausas en puntos notables · <kbd>T</kbd> tema · <kbd>+</kbd>/<kbd>−</kbd> velocidad</p>
+                <p>Pasa el cursor (o el dedo) sobre los gráficos para leer los valores. <a href="https://github.com/ManuelDeLaHoz/formula-de-euler">Código fuente en GitHub</a></p>
             </div>
-            <div class="flex gap-2">
-                <button onclick="preset('cos')" id="btnCos" disabled class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold shadow-sm opacity-50 cursor-not-allowed transition-all">Modo Coseno</button>
-                <button onclick="preset('sin')" id="btnSin" disabled class="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold shadow-sm opacity-50 cursor-not-allowed transition-all">Modo Seno</button>
-                <button onclick="resetSim()" id="btnMainReset" disabled class="px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-bold shadow-sm opacity-50 cursor-not-allowed transition-all">Reiniciar</button>
+        </details>
+    </header>
+
+    <section class="panel formula-panel" aria-label="Fórmula">
+        <div id="formula"></div>
+        <div id="formula-values"></div>
+    </section>
+
+    <section class="panel plane-panel">
+        <div class="panel-head">
+            <span class="panel-title">Plano complejo</span>
+            <span id="status" role="status" aria-live="polite">Listo</span>
+        </div>
+        <div class="canvas-box"><canvas id="plane" aria-label="Fasores en el plano complejo"></canvas></div>
+        <div class="live" id="live" aria-live="off"></div>
+    </section>
+
+    <section class="panel comp-panel">
+        <div class="panel-head">
+            <span class="panel-title">Osciloscopio: componentes</span>
+            <div class="legend">
+                <span><i class="sw" style="color:var(--pos)"></i>Re z₊</span>
+                <span><i class="sw dash" style="color:var(--neg)"></i>Re z₋</span>
+                <span><i class="sw dot" style="color:var(--pos)"></i>Im z₊</span>
+                <span><i class="sw dot" style="color:var(--neg)"></i>Im z₋</span>
             </div>
         </div>
+        <div class="canvas-box"><canvas id="comp" aria-label="Partes real e imaginaria de cada exponencial"></canvas></div>
+    </section>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div class="main-card p-5 flex flex-col justify-center">
-                <div class="flex justify-between mb-2">
-                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-widest">Frecuencia (f)</span>
-                    <span class="text-sm font-bold text-indigo-600">f = <span id="valF">1.0</span> Hz</span>
-                </div>
-                <input id="rangeF" type="range" min="0.1" max="4.0" step="0.1" value="1.0" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
-                
-                <div class="mt-4 pt-4 border-t border-slate-100">
-                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-widest block mb-2">Reproducción</span>
-                    <div class="flex gap-2 mb-3">
-                        <button onclick="resumeSim()" id="btnResume" class="flex-1 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors">▶ Reanudar</button>
-                        <button onclick="pauseSim()" id="btnPause" class="flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors">⏸ Pausar</button>
-                        <button onclick="resetSim()" id="btnResetPlay" class="flex-1 py-1.5 bg-slate-800 text-white text-[11px] font-bold rounded hover:bg-slate-700 transition-colors shadow-sm">🔄 Reiniciar</button>
-                    </div>
-
-                    <span class="text-[10px] font-bold uppercase text-slate-400 tracking-widest block mb-1">Velocidad de Simulación</span>
-                    <div class="flex gap-1">
-                        <button onclick="setSpeed(0.25, 'btnSpd1')" id="btnSpd1" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">0.25x</button>
-                        <button onclick="setSpeed(0.5, 'btnSpd2')" id="btnSpd2" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">0.5x</button>
-                        <button onclick="setSpeed(1.0, 'btnSpd3')" id="btnSpd3" class="flex-1 py-1 bg-indigo-500 text-white text-[10px] font-bold rounded shadow-sm transition-colors">1x</button>
-                        <button onclick="setSpeed(2.0, 'btnSpd4')" id="btnSpd4" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">2x</button>
-                        <button onclick="setSpeed(4.0, 'btnSpd5')" id="btnSpd5" class="flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors">4x</button>
-                    </div>
-                </div>
-
-                <p id="statusMsg" class="text-[10px] mt-4 font-bold text-slate-500 uppercase tracking-tighter text-center bg-slate-100 py-1 rounded">Estado: Esperando inicio</p>
-            </div>
-            
-            <div class="main-card p-5 md:col-span-2 bg-slate-900 text-slate-100 flex items-center justify-center overflow-x-auto no-scrollbar">
-                <div id="formulaContainer" class="text-lg md:text-xl font-medium math-text whitespace-nowrap px-4 text-slate-400 animate-pulse">
-                    <span class="font-sans text-sm">Cargando motor matemático...</span>
-                </div>
+    <section class="panel result-panel">
+        <div class="panel-head">
+            <span class="panel-title" style="color:var(--sum)">Resultado: x(t) = z₊ + z₋</span>
+            <div class="legend">
+                <span><i class="sw" style="color:var(--sum)"></i>Re{z₊+z₋}</span>
+                <span><i class="sw dash" style="color:var(--muted)"></i>Im{z₊+z₋} = 0</span>
+                <span><i class="sw" style="color:var(--accent);width:8px;height:8px;border:none;border-radius:50%;background:var(--accent)"></i>Puntos notables</span>
             </div>
         </div>
+        <div class="canvas-box"><canvas id="result" aria-label="Señal resultante"></canvas></div>
+    </section>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <div class="main-card p-6 flex flex-col">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="font-extrabold text-slate-800 text-sm uppercase tracking-wider">Plano Complejo</h3>
+    <aside class="side">
+        <section class="panel params-panel">
+            <div class="panel-head"><span class="panel-title">Parámetros</span></div>
+            <div class="params-grid">
+                <div class="param">
+                    <label for="sl-f"><span>Frecuencia f</span><output id="out-f">1.0 Hz</output></label>
+                    <input type="range" id="sl-f" min="0.1" max="4" step="0.1" value="1">
                 </div>
-                
-                <div id="liveValues" class="mb-6 bg-slate-50 border border-slate-200 p-4 rounded-xl flex flex-col items-center justify-center live-math-box text-slate-700 shadow-inner min-h-[120px]">
-                    <span class="text-sm font-sans text-slate-400">Datos no disponibles</span>
+                <div class="param">
+                    <label for="sl-a"><span>Amplitud A</span><output id="out-a">1.00</output></label>
+                    <input type="range" id="sl-a" min="0.1" max="1" step="0.05" value="1">
                 </div>
-
-                <div class="relative flex justify-center flex-grow items-center">
-                    <canvas id="complexCanvas" width="300" height="300" class="max-w-full"></canvas>
+                <div class="param">
+                    <label for="sl-phi"><span>Fase φ</span><output id="out-phi">0°</output></label>
+                    <input type="range" id="sl-phi" min="-180" max="180" step="5" value="0">
                 </div>
-            </div>
-
-            <div class="flex flex-col gap-6">
-                <div class="main-card p-6 flex-grow">
-                    <h3 class="font-extrabold text-slate-800 text-sm uppercase tracking-wider mb-4">Osciloscopio (Componentes)</h3>
-                    <div style="height: 180px;"><canvas id="compChart"></canvas></div>
-                </div>
-                <div class="main-card p-6 flex-grow border-l-4 border-l-emerald-500">
-                    <h3 class="font-extrabold text-emerald-800 text-sm uppercase tracking-wider mb-4">Resultado Final</h3>
-                    <div style="height: 180px;"><canvas id="resultChart"></canvas></div>
+                <div class="param">
+                    <label><span>Velocidad (respecto al tiempo real)</span><output id="out-speed">0.5×</output></label>
+                    <div class="seg" id="speed-seg" role="group" aria-label="Velocidad de simulación"></div>
                 </div>
             </div>
-        </div>
-    </div>
+        </section>
+        <section class="panel spectrum-panel">
+            <div class="panel-head">
+                <span class="panel-title">Espectro bilateral</span>
+                <div class="legend"><span>|cₖ| arriba · ∠cₖ abajo · f en Hz</span></div>
+            </div>
+            <div class="canvas-box"><canvas id="spectrum" aria-label="Espectro bilateral de magnitud y fase"></canvas></div>
+        </section>
+    </aside>
 
-    <script>
-        const canvas = document.getElementById('complexCanvas');
-        const ctx = canvas.getContext('2d');
-        const rangeF = document.getElementById('rangeF');
-        const valF = document.getElementById('valF');
-        const statusMsg = document.getElementById('statusMsg');
-        const liveValues = document.getElementById('liveValues');
-        
-        let f = 1.0;
-        let time = 0;
-        let maxTime = 2.0; 
-        let currentMode = 'cos';
-        
-        let simInitialized = false; // Controla si la simulación ya arrancó
-        let isStopped = false;
-        let isUserPaused = false;
-        let speedMultiplier = 1.0; 
-        
-        let lastCrit = -1;
-        let pauseFrames = 0;
+    <nav class="toolbar" aria-label="Controles">
+        <button id="btn-cos" aria-pressed="true"><span class="ico">∿</span><span class="lbl">Coseno</span><kbd>C</kbd></button>
+        <button id="btn-sin" aria-pressed="false"><span class="ico">∿</span><span class="lbl">Seno</span><kbd>S</kbd></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button id="btn-play" aria-pressed="false"><span class="ico">⏸️</span><span class="lbl">Pausar</span><kbd>Espacio</kbd></button>
+        <button id="btn-reset"><span class="ico">↺</span><span class="lbl">Reiniciar</span><kbd>R</kbd></button>
+        <span class="sep" aria-hidden="true"></span>
+        <button id="btn-cont" aria-pressed="false"><span class="ico">⟳</span><span class="lbl">Continuo</span><kbd>M</kbd></button>
+        <button id="btn-h2t" aria-pressed="true"><span class="ico">➝</span><span class="lbl">Cabeza-cola</span><kbd>H</kbd></button>
+        <button id="btn-crit" aria-pressed="true"><span class="ico">◉</span><span class="lbl">Pausas</span><kbd>P</kbd></button>
+        <button id="btn-theme" aria-pressed="false"><span class="ico">🌙</span><span class="lbl">Oscuro</span><kbd>T</kbd></button>
+    </nav>
 
-        // Variables para la animación interactiva de rotación
-        let isAnimatingPhase = false;
-        let phaseAnimationProgress = 1.0;
+    <footer>
+        Simulador didáctico · <a href="https://github.com/ManuelDeLaHoz/formula-de-euler">Código fuente en GitHub</a>
+    </footer>
+</div>
 
-        let compChart, resultChart;
-        let historyReal = [], historyImag = [], historySum = [];
-        let critReal = [], critImag = [], critSum = [];
+<script>
+'use strict';
 
-        function initCharts() {
-            const getTooltipConfig = () => ({
-                backgroundColor: 'rgba(30, 41, 59, 0.95)',
-                titleFont: { family: 'monospace', size: 12 },
-                bodyFont: { family: 'monospace', size: 13, weight: 'bold' },
-                padding: 12,
-                cornerRadius: 8,
-                callbacks: {
-                    title: (ctx) => `Tiempo: ${ctx[0].parsed.x.toFixed(3)}s`,
-                    label: (ctx) => {
-                        let val = ctx.parsed.y.toFixed(3);
-                        let lbl = ctx.dataset.label;
-                        if (lbl.includes('Crit')) {
-                            let type = lbl.replace('Crit', '');
-                            let anglePi = ((ctx.parsed.x * 2 * Math.PI * f) % (2 * Math.PI)) / Math.PI;
-                            return [
-                                `📌 EVENTO CRÍTICO (${type})`,
-                                `Fase (θ): ${anglePi.toFixed(2)}π rad`,
-                                `Amplitud: ${val}`
-                            ];
-                        }
-                        return `${lbl}: ${val}`;
-                    }
-                }
-            });
+/* =====================================================================
+   ESTADO
+   ===================================================================== */
+const TWIN = 2;            // ventana de tiempo de los gráficos (s)
+const HOLD = 0.7;          // duración de la pausa en un punto notable (s reales)
+const ANIM_DELAY = 0.3, ANIM_DUR = 1.0;   // rotación del operador ±j (s reales)
+const SPEEDS = [0.1, 0.25, 0.5, 1, 2];
+const Y_MAX = 1.2;         // rango vertical de los gráficos
 
-            const commonOptions = {
-                responsive: true, maintainAspectRatio: false, animation: false,
-                scales: { 
-                    x: { type: 'linear', min: 0, max: 2.0, title: { display: true, text: 'Tiempo (s)', font: { size: 10, weight: 'bold' } }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 9 }, maxTicksLimit: 8 } }, 
-                    y: { min: -1.2, max: 1.2, grid: { color: '#f1f5f9' } } 
-                },
-                interaction: { mode: 'nearest', intersect: true },
-                plugins: { legend: { display: false }, tooltip: getTooltipConfig() }
-            };
+const S = {
+    A: 1, f: 1, phiDeg: 0,
+    t: 0, playing: true, finished: false,
+    continuous: false, headToTail: true, pauseAtCrit: true,
+    speed: 0.5, hold: 0, lastK: 0, anim: null
+};
+const phiRad = () => S.phiDeg * Math.PI / 180;
+const theta = t => 2 * Math.PI * S.f * t + phiRad();          // fase total θ(t) = 2πft + φ
+const HALF_PI = Math.PI / 2;
 
-            compChart = new Chart(document.getElementById('compChart'), {
-                type: 'line',
-                data: {
-                    datasets: [
-                        { label: 'Real', borderColor: '#4f46e5', borderWidth: 2, data: [], pointRadius: 0, pointHitRadius: 5, pointHoverRadius: 0 },
-                        { label: 'Imag', borderColor: '#f43f5e', borderWidth: 1, borderDash: [5,5], data: [], pointRadius: 0, pointHitRadius: 5, pointHoverRadius: 0 },
-                        { label: 'CritReal', borderColor: '#3730a3', backgroundColor: '#818cf8', borderWidth: 2, data: [], pointRadius: 6, pointHoverRadius: 9, pointHitRadius: 25, showLine: false },
-                        { label: 'CritImag', borderColor: '#9f1239', backgroundColor: '#fb7185', borderWidth: 2, data: [], pointRadius: 6, pointHoverRadius: 9, pointHitRadius: 25, showLine: false }
-                    ]
-                },
-                options: JSON.parse(JSON.stringify(commonOptions))
-            });
+/* =====================================================================
+   COLORES (se leen de las variables CSS del tema activo)
+   ===================================================================== */
+let C = {};
+function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of ['card', 'card-2', 'border', 'text', 'muted', 'grid', 'axis', 'pos', 'neg', 'sum', 'accent']) C[k] = cs.getPropertyValue('--' + k).trim();
+}
 
-            compChart.options.plugins.tooltip = getTooltipConfig();
+/* =====================================================================
+   CANVAS ADAPTABLES
+   ===================================================================== */
+const FIT = window.matchMedia('(min-width: 1000px) and (min-height: 560px)');
+const views = {};
+function makeView(id, { square = false, flowHeight = 180 } = {}) {
+    const canvas = document.getElementById(id), box = canvas.parentElement;
+    const v = { canvas, ctx: canvas.getContext('2d'), W: 300, H: 150, dpr: 1, hoverX: null };
+    v.resize = () => {
+        const fit = FIT.matches, bw = Math.max(1, box.clientWidth), bh = Math.max(1, box.clientHeight);
+        let w, h;
+        if (square) { w = h = Math.floor(fit ? Math.min(bw, bh) : Math.min(bw, 480)); }
+        else { w = Math.floor(bw); h = Math.floor(fit ? bh : flowHeight); }
+        if (canvas.style.width !== w + 'px') canvas.style.width = w + 'px';
+        if (canvas.style.height !== h + 'px') canvas.style.height = h + 'px';
+        v.dpr = window.devicePixelRatio || 1; v.W = w; v.H = h;
+        canvas.width = Math.max(1, Math.round(w * v.dpr)); canvas.height = Math.max(1, Math.round(h * v.dpr));
+    };
+    if ('ResizeObserver' in window) new ResizeObserver(() => v.resize()).observe(box);
+    // Lectura de valores al pasar el cursor o el dedo
+    canvas.addEventListener('pointermove', e => { v.hoverX = e.offsetX; });
+    canvas.addEventListener('pointerdown', e => { v.hoverX = e.offsetX; });
+    canvas.addEventListener('pointerleave', () => { v.hoverX = null; });
+    v.resize();
+    views[id] = v;
+    return v;
+}
+function begin(v) {
+    const ctx = v.ctx;
+    ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    ctx.clearRect(0, 0, v.W, v.H);
+    return ctx;
+}
+const planeV = makeView('plane', { square: true });
+const compV = makeView('comp', { flowHeight: 170 });
+const resultV = makeView('result', { flowHeight: 170 });
+const specV = makeView('spectrum', { flowHeight: 190 });
+const resizeAll = () => Object.values(views).forEach(v => v.resize());
+window.addEventListener('resize', resizeAll);
+FIT.addEventListener?.('change', resizeAll);
 
-            resultChart = new Chart(document.getElementById('resultChart'), {
-                type: 'line',
-                data: {
-                    datasets: [
-                        { label: 'Suma', borderColor: '#10b981', borderWidth: 3, fill: true, backgroundColor: '#10b98110', data: [], pointRadius: 0, pointHitRadius: 5, pointHoverRadius: 0 },
-                        { label: 'CritSuma', borderColor: '#065f46', backgroundColor: '#34d399', borderWidth: 2, data: [], pointRadius: 6, pointHoverRadius: 9, pointHitRadius: 25, showLine: false }
-                    ]
-                },
-                options: JSON.parse(JSON.stringify(commonOptions))
-            });
-            
-            resultChart.options.plugins.tooltip = getTooltipConfig();
+/* =====================================================================
+   UTILIDADES DE DIBUJO
+   ===================================================================== */
+function arrow(ctx, x1, y1, x2, y2, color, width) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+    if (len < 1) return;
+    const a = Math.atan2(y2 - y1, x2 - x1), head = Math.min(12, len * 0.4);
+    const bx = x2 - head * 0.8 * Math.cos(a), by = y2 - head * 0.8 * Math.sin(a);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - head * Math.cos(a - 0.42), y2 - head * Math.sin(a - 0.42));
+    ctx.lineTo(x2 - head * Math.cos(a + 0.42), y2 - head * Math.sin(a + 0.42));
+    ctx.closePath(); ctx.fill();
+}
+function withAlpha(hex, a) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return hex;
+    const n = parseInt(m[1], 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+const fmt = (x, d = 3) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d);
+const piStr = rad => { const v = ((rad % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / Math.PI; return `${v.toFixed(2)}π`; };
+const cplx = (re, im) => `${fmt(re)} ${im < -0.0005 ? '−' : '+'} j${fmt(Math.abs(im))}`.replace(/^-/, '−');
+
+/* =====================================================================
+   PLANO COMPLEJO
+   ===================================================================== */
+function drawPlane() {
+    const v = planeV, ctx = begin(v), size = Math.min(v.W, v.H);
+    const cx = v.W / 2, cy = v.H / 2, ext = 1.15, k = (size / 2 - 16) / ext;
+    const X = re => cx + re * k, Y = im => cy - im * k;
+
+    // Rejilla, ejes y rótulos
+    ctx.lineWidth = 1; ctx.strokeStyle = C.grid;
+    for (const g of [-1, -0.5, 0.5, 1]) {
+        ctx.beginPath(); ctx.moveTo(X(g), Y(ext)); ctx.lineTo(X(g), Y(-ext)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(X(-ext), Y(g)); ctx.lineTo(X(ext), Y(g)); ctx.stroke();
+    }
+    ctx.strokeStyle = C.axis; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(X(-ext), cy); ctx.lineTo(X(ext), cy); ctx.moveTo(cx, Y(ext)); ctx.lineTo(cx, Y(-ext)); ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.font = '600 12px system-ui, sans-serif';
+    ctx.textAlign = 'right'; ctx.fillText('Re', X(ext) - 2, cy - 6);
+    ctx.textAlign = 'right'; ctx.fillText('Im', cx - 6, Y(ext) + 12);
+    ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
+    for (const g of [-1, 1]) ctx.fillText(String(g), X(g), cy + 14);
+    ctx.textAlign = 'left'; ctx.fillText('j', cx + 5, Y(1) + 4); ctx.fillText('−j', cx + 5, Y(-1) + 4);
+
+    // Círculo |z| = A/2 (trayectoria de cada fasor) y rango de la suma [−A, A]
+    const r = S.A / 2;
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = C.axis; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, r * k, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = withAlpha(C.sum, 0.25); ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(X(-S.A), cy); ctx.lineTo(X(S.A), cy); ctx.stroke();
+
+    const th = theta(S.t);
+    const p = { re: r * Math.cos(th), im: r * Math.sin(th) };      // z₊ = (A/2)e^{+jθ}
+    const n = { re: r * Math.cos(-th), im: r * Math.sin(-th) };    // z₋ = (A/2)e^{−jθ}
+    const sum = { re: p.re + n.re, im: p.im + n.im };
+
+    // Estelas: muestran el sentido de giro (z₊ antihorario, z₋ horario)
+    const trail = (sign, color) => {
+        const steps = 24, span = 1.1;
+        for (let i = 0; i < steps; i++) {
+            const a0 = sign * (th - span * i / steps), a1 = sign * (th - span * (i + 1) / steps);
+            ctx.strokeStyle = withAlpha(color, 0.55 * (1 - i / steps)); ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(cx, cy, r * k, -a0, -a1, sign < 0); ctx.stroke();
         }
+    };
+    trail(1, C.pos); trail(-1, C.neg);
 
-        function setSpeed(val, btnId) {
-            speedMultiplier = val;
-            for(let i=1; i<=5; i++) {
-                document.getElementById('btnSpd' + i).className = "flex-1 py-1 bg-slate-100 text-slate-600 text-[10px] font-bold rounded hover:bg-slate-200 transition-colors";
+    // Proyecciones: las partes imaginarias de z₊ y z₋ son opuestas
+    ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2;
+    ctx.strokeStyle = C.pos; ctx.beginPath(); ctx.moveTo(X(p.re), Y(p.im)); ctx.lineTo(X(p.re), cy); ctx.stroke();
+    ctx.strokeStyle = C.neg; ctx.beginPath(); ctx.moveTo(X(n.re) + 0.5, Y(n.im)); ctx.lineTo(X(n.re) + 0.5, cy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (S.headToTail) {
+        // z₋ fantasma desde el origen + z₋ desde la punta de z₊
+        ctx.globalAlpha = 0.25; arrow(ctx, cx, cy, X(n.re), Y(n.im), C.neg, 2); ctx.globalAlpha = 1;
+        arrow(ctx, cx, cy, X(sum.re), Y(sum.im), C.sum, 4.5);
+        arrow(ctx, cx, cy, X(p.re), Y(p.im), C.pos, 3);
+        arrow(ctx, X(p.re), Y(p.im), X(p.re + n.re), Y(p.im + n.im), C.neg, 3);
+    } else {
+        arrow(ctx, cx, cy, X(sum.re), Y(sum.im), C.sum, 4.5);
+        arrow(ctx, cx, cy, X(p.re), Y(p.im), C.pos, 3);
+        arrow(ctx, cx, cy, X(n.re), Y(n.im), C.neg, 3);
+    }
+    // Punta de la suma: x(t)
+    ctx.fillStyle = C.sum; ctx.beginPath(); ctx.arc(X(sum.re), cy, 5, 0, 2 * Math.PI); ctx.fill();
+    ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('x(t)', X(sum.re), cy + (sum.re >= 0 ? 28 : 28));
+
+    // Rótulos de sentido de giro
+    ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = C.pos; ctx.fillText('z₊: +f ↺', 8, 16);
+    ctx.fillStyle = C.neg; ctx.fillText('z₋: −f ↻', 8, 31);
+    ctx.fillStyle = C.muted; ctx.textAlign = 'right';
+    ctx.fillText(`θ = 2πft + φ = ${piStr(th)}`, v.W - 8, 16);
+}
+
+/* =====================================================================
+   OSCILOSCOPIOS
+   ===================================================================== */
+function timeWindow() { const t0 = S.continuous ? Math.max(0, S.t - TWIN) : 0; return [t0, t0 + TWIN]; }
+
+function drawTimeChart(v, series, { crit = false } = {}) {
+    const ctx = begin(v), W = v.W, H = v.H;
+    const L = 34, R = W - 8, T = 6, B = H - 20;
+    const [t0, t1] = timeWindow();
+    const xOf = t => L + (t - t0) / (t1 - t0) * (R - L);
+    const tOf = x => t0 + (x - L) / (R - L) * (t1 - t0);
+    const yOf = y => (T + B) / 2 - y / Y_MAX * (B - T) / 2;
+
+    // Rejilla
+    ctx.lineWidth = 1; ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = C.muted;
+    for (const g of [-1, -0.5, 0, 0.5, 1]) {
+        ctx.strokeStyle = g === 0 ? C.axis : C.grid;
+        ctx.beginPath(); ctx.moveTo(L, yOf(g)); ctx.lineTo(R, yOf(g)); ctx.stroke();
+        ctx.textAlign = 'right'; ctx.fillText(String(g), L - 4, yOf(g) + 3);
+    }
+    const step = (R - L) > 380 ? 0.25 : 0.5;
+    ctx.textAlign = 'center';
+    for (let tt = Math.ceil(t0 / step - 1e-9) * step; tt <= t1 + 1e-9; tt += step) {
+        const x = xOf(tt);
+        ctx.strokeStyle = C.grid; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, B); ctx.stroke();
+        ctx.fillText(Number(tt.toFixed(2)).toString(), x, B + 13);
+    }
+    ctx.textAlign = 'right'; ctx.fillText('t (s)', R, B - 4);
+
+    const tEnd = Math.min(S.t, t1);
+    if (tEnd > t0) {
+        const N = Math.max(2, Math.ceil((xOf(tEnd) - L) / 1.5));
+        for (const s of series) {
+            const pts = [];
+            for (let i = 0; i <= N; i++) { const tt = t0 + (tEnd - t0) * i / N; pts.push([xOf(tt), yOf(s.fn(tt))]); }
+            if (s.fill) {
+                ctx.fillStyle = withAlpha(s.color, 0.1);
+                ctx.beginPath(); ctx.moveTo(pts[0][0], yOf(0)); for (const [x, y] of pts) ctx.lineTo(x, y);
+                ctx.lineTo(pts[pts.length - 1][0], yOf(0)); ctx.closePath(); ctx.fill();
             }
-            document.getElementById(btnId).className = "flex-1 py-1 bg-indigo-500 text-white text-[10px] font-bold rounded shadow-sm transition-colors";
+            ctx.strokeStyle = s.color; ctx.lineWidth = s.width; ctx.setLineDash(s.dash || []); ctx.globalAlpha = s.alpha ?? 1;
+            ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+            ctx.setLineDash([]); ctx.globalAlpha = 1;
         }
+    }
 
-        function pauseSim() {
-            if (!simInitialized || isStopped) return;
-            isUserPaused = true;
-            document.getElementById('btnPause').className = "flex-1 py-1.5 bg-amber-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
-            document.getElementById('btnResume').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
-            if (!isAnimatingPhase) {
-                statusMsg.innerText = "Estado: Pausado por Usuario";
-                statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
-            }
+    // Puntos notables: θ = k·π/2 (máximos, mínimos y cruces por cero)
+    const critPts = [];
+    if (crit && tEnd >= t0) {
+        const k0 = Math.ceil(theta(t0) / HALF_PI - 1e-9), k1 = Math.floor(theta(tEnd) / HALF_PI + 1e-9);
+        for (let kk = k0; kk <= k1; kk++) {
+            const tk = (kk * HALF_PI - phiRad()) / (2 * Math.PI * S.f);
+            if (tk < t0 - 1e-9) continue;
+            critPts.push({ t: tk, k: kk });
+            ctx.fillStyle = C.accent; ctx.strokeStyle = C.card; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(xOf(tk), yOf(series[0].fn(tk)), 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
         }
+    }
 
-        function resumeSim() {
-            if (!simInitialized || isStopped) return;
-            isUserPaused = false;
-            document.getElementById('btnResume').className = "flex-1 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
-            document.getElementById('btnPause').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
-            
-            if (!isAnimatingPhase) {
-                if (pauseFrames > 0) {
-                    statusMsg.innerText = "Estado: Punto Crítico";
-                    statusMsg.className = "text-[10px] mt-4 font-bold text-amber-500 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
-                } else {
-                    statusMsg.innerText = "Estado: En marcha";
-                    statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
-                }
-            }
-        }
+    // Instante actual
+    if (S.t >= t0 && S.t <= t1) {
+        const x = xOf(S.t);
+        ctx.strokeStyle = C.axis; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, B); ctx.stroke(); ctx.setLineDash([]);
+        for (const s of series) { if (s.noDot) continue; ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x, yOf(s.fn(S.t)), 3.5, 0, 2 * Math.PI); ctx.fill(); }
+    }
 
-        function resetSim() {
-            f = parseFloat(rangeF.value);
-            valF.innerText = f.toFixed(1);
-            
-            time = 0;
-            lastCrit = -1;
-            pauseFrames = 0;
-            isStopped = false;
-            
-            historyReal = []; historyImag = []; historySum = [];
-            critReal = []; critImag = []; critSum = [];
-            
-            maxTime = 2.0; 
-            
-            compChart.options.scales.x.max = maxTime;
-            resultChart.options.scales.x.max = maxTime;
-            compChart.update('none');
-            resultChart.update('none');
+    // Lectura con el cursor
+    if (v.hoverX != null && v.hoverX >= L && v.hoverX <= Math.min(R, xOf(tEnd))) {
+        let th = tOf(v.hoverX), label = null;
+        const near = critPts.find(c => Math.abs(xOf(c.t) - v.hoverX) < 7);
+        if (near) { th = near.t; label = critLabel(near.k); }
+        const x = xOf(th);
+        ctx.strokeStyle = C.text; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, B); ctx.stroke(); ctx.globalAlpha = 1;
+        const lines = [`t = ${th.toFixed(3)} s`, ...series.filter(s => !s.noTip).map(s => ({ s, txt: `${s.label}: ${fmt(s.fn(th))}` }))];
+        if (label) lines.push(label);
+        ctx.font = '11px Consolas, "Courier New", monospace';
+        const w = Math.max(...lines.map(l => ctx.measureText(typeof l === 'string' ? l : l.txt).width)) + 14, h = lines.length * 14 + 8;
+        const bx = x + 10 + w > R ? x - 10 - w : x + 10, by = T + 4;
+        ctx.fillStyle = withAlpha(C.card, 0.94); ctx.strokeStyle = C.border; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, w, h, 6) : ctx.rect(bx, by, w, h); ctx.fill(); ctx.stroke();
+        ctx.textAlign = 'left';
+        lines.forEach((l, i) => {
+            ctx.fillStyle = typeof l === 'string' ? (i === 0 ? C.muted : C.accent) : l.s.color;
+            ctx.fillText(typeof l === 'string' ? l : l.txt, bx + 7, by + 15 + i * 14);
+        });
+    }
+}
 
-            if (isUserPaused) {
-                document.getElementById('btnPause').className = "flex-1 py-1.5 bg-amber-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
-                document.getElementById('btnResume').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
-                if (!isAnimatingPhase) {
-                    statusMsg.innerText = "Estado: Pausado por Usuario";
-                    statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
-                }
-            } else {
-                document.getElementById('btnResume').className = "flex-1 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded shadow-sm transition-colors";
-                document.getElementById('btnPause').className = "flex-1 py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded hover:bg-slate-200 transition-colors";
-                if (!isAnimatingPhase) {
-                    statusMsg.innerText = "Estado: En marcha";
-                    statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
-                }
-            }
+function critLabel(k) {
+    const m = ((k % 4) + 4) % 4;
+    const what = ['máximo (x = +A)', 'cero ↓', 'mínimo (x = −A)', 'cero ↑'][m];
+    const ang = k === 0 ? '0' : k % 2 === 0 ? `${k / 2 === 1 ? '' : k / 2 === -1 ? '−' : k / 2}π` : `${k === 1 ? '' : k === -1 ? '−' : k}π/2`;
+    return `θ = ${ang} · ${what}`;
+}
 
-            if (isAnimatingPhase) {
-                statusMsg.innerText = "Estado: Aplicando Operador (-j / +j)";
-                statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
-            }
-            
-            updateFormula();
-            drawComplexPlane();
-        }
+const half = () => S.A / 2;
+const compSeries = () => [
+    { label: 'Re z₊', color: C.pos, width: 2.4, fn: t => half() * Math.cos(theta(t)) },
+    { label: 'Re z₋', color: C.neg, width: 2, dash: [7, 5], fn: t => half() * Math.cos(theta(t)) },
+    { label: 'Im z₊', color: C.pos, width: 1.6, dash: [2, 4], alpha: 0.85, fn: t => half() * Math.sin(theta(t)) },
+    { label: 'Im z₋', color: C.neg, width: 1.6, dash: [2, 4], alpha: 0.85, fn: t => -half() * Math.sin(theta(t)) }
+];
+const resultSeries = () => [
+    { label: 'x(t)', color: C.sum, width: 3, fill: true, fn: t => S.A * Math.cos(theta(t)) },
+    { label: 'Im', color: C.muted, width: 1.2, dash: [4, 4], fn: () => 0, noDot: true }
+];
 
-        function preset(mode) {
-            currentMode = mode;
-            document.getElementById('btnCos').classList.toggle('btn-active', mode === 'cos');
-            document.getElementById('btnSin').classList.toggle('btn-active', mode === 'sin');
-            
-            if (mode === 'sin') {
-                isAnimatingPhase = true;
-                phaseAnimationProgress = -0.5; 
-            } else {
-                isAnimatingPhase = false;
-                phaseAnimationProgress = 1.0;
-            }
+/* =====================================================================
+   ESPECTRO BILATERAL
+   ===================================================================== */
+function drawSpectrum() {
+    const v = specV, ctx = begin(v), W = v.W, H = v.H;
+    const L = 40, R = W - 10, FMAX = 4.5;
+    const split = Math.round(H * 0.56);
+    const xOf = f => L + (f + FMAX) / (2 * FMAX) * (R - L);
+    // Magnitud
+    const mT = 16, mB = split - 6, yM = m => mB - m / 0.6 * (mB - mT);
+    // Fase
+    const pT = split + 8, pB = H - 18, yP = d => (pT + pB) / 2 - d / 180 * (pB - pT) / 2;
 
-            resetSim();
+    ctx.font = '10px system-ui, sans-serif'; ctx.lineWidth = 1;
+    // Rejilla magnitud
+    for (const g of [0, 0.25, 0.5]) {
+        ctx.strokeStyle = g === 0 ? C.axis : C.grid; ctx.beginPath(); ctx.moveTo(L, yM(g)); ctx.lineTo(R, yM(g)); ctx.stroke();
+        ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.fillText(String(g), L - 4, yM(g) + 3);
+    }
+    // Rejilla fase
+    for (const g of [-180, -90, 0, 90, 180]) {
+        ctx.strokeStyle = g === 0 ? C.axis : C.grid; ctx.beginPath(); ctx.moveTo(L, yP(g)); ctx.lineTo(R, yP(g)); ctx.stroke();
+        ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.fillText(g + '°', L - 4, yP(g) + 3);
+    }
+    // Eje de frecuencias
+    ctx.textAlign = 'center'; ctx.fillStyle = C.muted;
+    for (let f = -4; f <= 4; f++) {
+        const x = xOf(f);
+        ctx.strokeStyle = f === 0 ? C.axis : C.grid; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, pB); ctx.stroke();
+        if (W > 300 || f % 2 === 0) ctx.fillText(String(f), x, H - 5);
+    }
 
-            // Arrancar el bucle principal si es la primera vez
-            if (!simInitialized) {
-                simInitialized = true;
-                requestAnimationFrame(loop);
-            }
-        }
 
-        function updateFormula() {
-            const container = document.getElementById('formulaContainer');
-            container.classList.remove('animate-pulse'); // Quitamos la animación de carga
+    const mag = S.A / 2, ph = S.phiDeg;
+    const stem = (f, m, d, color, name) => {
+        const x = xOf(f);
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(x, yM(0)); ctx.lineTo(x, yM(m)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, yM(m), 4.5, 0, 2 * Math.PI); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x, yP(0)); ctx.lineTo(x, yP(d)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x, yP(d), 4, 0, 2 * Math.PI); ctx.fill();
+        ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = f > 0 ? 'left' : 'right';
+        ctx.fillText(`${name} = ${mag.toFixed(2)}`, x + (f > 0 ? 6 : -6), yM(m) - 6);
+        ctx.fillText(`${d > 0 ? '+' : ''}${Math.round(d)}°`, x + (f > 0 ? 18 : -18), yP(d) + (d >= 0 ? 4 : 4));
+    };
+    stem(-S.f, mag, -ph, C.neg, 'c₋₁');
+    stem(S.f, mag, ph, C.pos, 'c₊₁');
+}
 
-            let tex = currentMode === 'cos' ? 
-                "\\cos(2\\pi f t) = \\frac{e^{j2\\pi f t} + e^{-j2\\pi f t}}{2}" :
-                "\\sin(2\\pi f t) = -j\\left(\\frac{e^{j2\\pi f t} - e^{-j2\\pi f t}}{2}\\right) = \\frac{e^{j(2\\pi f t - \\frac{\\pi}{2})} + e^{-j(2\\pi f t - \\frac{\\pi}{2})}}{2}";
-            
-            container.innerHTML = `\\[ ${tex} \\]`;
-            
-            if (window.MathJax && window.MathJax.typesetPromise) {
-                MathJax.typesetClear([container]);
-                MathJax.typesetPromise([container]).catch(function(err) {
-                    console.error('Error de MathJax:', err);
-                });
-            }
-        }
+/* =====================================================================
+   FÓRMULA (MathJax si está disponible; si no, HTML)
+   ===================================================================== */
+const formulaEl = document.getElementById('formula'), valuesEl = document.getElementById('formula-values');
+let mathReady = false, formulaTimer = null, lastFormulaKey = '';
+const isCos = () => Math.abs(S.phiDeg) < 0.01, isSin = () => Math.abs(S.phiDeg + 90) < 0.01;
 
-        function formatMathString(isCos, isPos, anglePi, re, im) {
-            const frac = `<span class="math-frac"><span>1</span><span class="bottom">2</span></span>`;
-            let coeff = frac;
-            
-            if (!isCos) {
-                let jSign = isPos ? '-j' : '+j';
-                let glowClass = isAnimatingPhase ? 'text-amber-500 font-extrabold animate-pulse-glow mx-1' : 'mx-1 font-bold';
-                coeff = `<span class="transition-colors duration-300 ${glowClass}">${jSign}</span>${frac}`;
-            }
+function formulaTex() {
+    const a = S.A === 1 ? '' : S.A.toFixed(2).replace(/0$/, '');
+    if (isCos()) return `${a}\\cos(2\\pi f t) = ${a}${a ? '\\,' : ''}\\frac{e^{j2\\pi f t} + e^{-j2\\pi f t}}{2}`;
+    if (isSin()) return `${a}\\sin(2\\pi f t) = ${a}${a ? '\\,' : ''}\\frac{e^{j2\\pi f t} - e^{-j2\\pi f t}}{2j} = -\\frac{j${a ? '\\,' + a : ''}}{2}\\,e^{j2\\pi f t} + \\frac{j${a ? '\\,' + a : ''}}{2}\\,e^{-j2\\pi f t}`;
+    return `A\\cos(2\\pi f t + \\varphi) = \\frac{A}{2}e^{j\\varphi}\\,e^{j2\\pi f t} + \\frac{A}{2}e^{-j\\varphi}\\,e^{-j2\\pi f t} = c_{+1}\\,e^{j2\\pi f t} + c_{-1}\\,e^{-j2\\pi f t}`;
+}
+function formulaHtml() {
+    const a = S.A === 1 ? '' : S.A.toFixed(2);
+    const fr = (top, bot) => `<span class="frac"><span>${top}</span><span>${bot}</span></span>`;
+    if (isCos()) return `${a}cos(2πft) = ${a}${fr('e<sup>j2πft</sup> + e<sup>−j2πft</sup>', '2')}`;
+    if (isSin()) return `${a}sin(2πft) = ${a}${fr('e<sup>j2πft</sup> − e<sup>−j2πft</sup>', '2j')} = −${fr('j' + a, '2')}e<sup>j2πft</sup> + ${fr('j' + a, '2')}e<sup>−j2πft</sup>`;
+    return `A·cos(2πft + φ) = ${fr('A', '2')}e<sup>jφ</sup>·e<sup>j2πft</sup> + ${fr('A', '2')}e<sup>−jφ</sup>·e<sup>−j2πft</sup>`;
+}
+function renderFormula(force = false) {
+    const c = half(), cRe = c * Math.cos(phiRad()), cIm = c * Math.sin(phiRad());
+    valuesEl.innerHTML = `A = <b>${S.A.toFixed(2)}</b> · f = <b>${S.f.toFixed(1)} Hz</b> · φ = <b>${Math.round(S.phiDeg)}°</b> · ` +
+        `c₊₁ = <b>${c.toFixed(3)}∠${Math.round(S.phiDeg)}°</b> = ${cplx(cRe, cIm)} · c₋₁ = c₊₁* = <b>${c.toFixed(3)}∠${Math.round(-S.phiDeg)}°</b>`;
+    const key = (mathReady ? 'm' : 'h') + formulaTex();
+    if (!force && key === lastFormulaKey) return;
+    lastFormulaKey = key;
+    if (mathReady && window.MathJax?.typesetPromise) {
+        formulaEl.innerHTML = `\\[${formulaTex()}\\]`;
+        MathJax.typesetClear([formulaEl]);
+        MathJax.typesetPromise([formulaEl]).catch(() => { formulaEl.innerHTML = formulaHtml(); });
+    } else formulaEl.innerHTML = formulaHtml();
+}
+function scheduleFormula() { clearTimeout(formulaTimer); formulaTimer = setTimeout(renderFormula, 120); }
+window.onMathReady = () => { mathReady = true; lastFormulaKey = ''; renderFormula(true); };
 
-            const expSign = isPos ? '+' : '-';
-            const jSignIm = im >= 0 ? '+' : '-';
-            
-            return `
-                <div class="flex items-center gap-3 mb-1">
-                    <div class="w-40 text-right">${coeff} e<sup>${expSign}j ${anglePi.toFixed(2)}π</sup></div>
-                    <div class="w-4 text-center">=</div>
-                    <div class="w-32 text-left font-bold ${isPos ? 'text-indigo-600' : 'text-rose-600'}">
-                        ${re.toFixed(3)} ${jSignIm} j${Math.abs(im).toFixed(3)}
-                    </div>
-                </div>
-            `;
-        }
+/* =====================================================================
+   VALORES EN VIVO
+   ===================================================================== */
+const liveEl = document.getElementById('live');
+let lastLive = '';
+function coefHtml(sign) {
+    // c₊₁ = (A/2)e^{jφ}, c₋₁ = (A/2)e^{−jφ}; casos especiales: ±j, −1
+    const d = sign * S.phiDeg, base = S.A === 1 ? '½' : (S.A / 2).toFixed(2);
+    const glow = S.anim ? 'op glow' : 'op';
+    if (Math.abs(d) < 0.01) return base;
+    if (Math.abs(d + 90) < 0.01) return `<span class="${glow}">−j</span>·${base}`;
+    if (Math.abs(d - 90) < 0.01) return `<span class="${glow}">+j</span>·${base}`;
+    if (Math.abs(Math.abs(d) - 180) < 0.01) return `<span class="${glow}">−</span>${base}`;
+    return `${base}·<span class="${glow}">e<sup>j(${Math.round(d)}°)</sup></span>`;
+}
+function updateLive() {
+    const th = theta(S.t), w = 2 * Math.PI * S.f * S.t, r = half();
+    const p = [r * Math.cos(th), r * Math.sin(th)], n = [r * Math.cos(th), -r * Math.sin(th)];
+    const html =
+        `<div class="live-row c-pos"><span>z₊ = ${coefHtml(1)}·e<sup>+j·${piStr(w)}</sup></span><span class="val">${cplx(p[0], p[1])}</span></div>` +
+        `<div class="live-row c-neg"><span>z₋ = ${coefHtml(-1)}·e<sup>−j·${piStr(w)}</sup></span><span class="val">${cplx(n[0], n[1])}</span></div>` +
+        `<div class="live-row sum c-sum"><span><b>x(t) = z₊ + z₋</b></span><span class="val">${cplx(p[0] + n[0], 0)}</span></div>`;
+    if (html !== lastLive) { liveEl.innerHTML = html; lastLive = html; }
+}
 
-        function drawComplexPlane() {
-            const cx = canvas.width / 2, cy = canvas.height / 2, scale = 110;
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            
-            ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy);
-            ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height); ctx.stroke();
+/* =====================================================================
+   ESTADO Y CONTROLES
+   ===================================================================== */
+const statusEl = document.getElementById('status');
+function setStatus(text, kind) { statusEl.textContent = text; statusEl.className = kind || ''; }
+function refreshStatus() {
+    if (S.anim) return;
+    if (S.finished) setStatus('Fin de la ventana de 2 s · ▶ para repetir', 'end');
+    else if (!S.playing) setStatus('Pausado', 'pause');
+    else if (S.hold > 0) return;
+    else setStatus(S.continuous ? 'En marcha (continuo)' : 'En marcha', 'run');
+}
 
-            ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.beginPath();
-            ctx.arc(cx, cy, scale, 0, 2 * Math.PI); ctx.stroke();
+function resetTrace() {
+    S.t = 0; S.finished = false; S.hold = 0;
+    S.lastK = Math.floor(theta(0) / HALF_PI + 1e-9);
+    refreshStatus();
+}
 
-            // Si la simulación aún no inicia y no estamos animando fase, dibujamos el esqueleto vacío
-            if (!simInitialized) {
-                return;
-            }
+function step(dt) {
+    // Rotación animada de la fase (operador ±j)
+    if (S.anim) {
+        const a = S.anim; a.el += dt;
+        const u = Math.min(1, Math.max(0, (a.el - ANIM_DELAY) / ANIM_DUR));
+        const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        S.phiDeg = a.from + (a.to - a.from) * e;
+        syncPhiUI(false);
+        if (u >= 1) { S.phiDeg = a.to; S.anim = null; syncPhiUI(true); resetTrace(); }
+        return;
+    }
+    if (!S.playing || S.finished) return;
+    if (S.hold > 0) { S.hold -= dt; if (S.hold <= 0) { S.hold = 0; refreshStatus(); } return; }
 
-            let angle = time * 2 * Math.PI * f;
-            let re1, im1, re2, im2;
-            let offset1 = 0, offset2 = 0;
+    let tNew = S.t + dt * S.speed;
+    if (!S.continuous) tNew = Math.min(tNew, TWIN);
+    const kNext = S.lastK + 1, tK = (kNext * HALF_PI - phiRad()) / (2 * Math.PI * S.f);
+    if (tK <= tNew + 1e-12) {
+        S.lastK = kNext;
+        if (S.pauseAtCrit) { S.t = tK; S.hold = HOLD; setStatus('Punto notable · ' + critLabel(kNext), 'crit'); return; }
+    }
+    S.t = tNew;
+    S.lastK = Math.max(S.lastK, Math.floor(theta(S.t) / HALF_PI + 1e-9));
+    if (!S.continuous && S.t >= TWIN) { S.finished = true; refreshStatus(); }
+}
 
-            if (currentMode === 'cos') {
-                re1 = Math.cos(angle) * 0.5; im1 = Math.sin(angle) * 0.5;
-                re2 = Math.cos(-angle) * 0.5; im2 = Math.sin(-angle) * 0.5;
-            } else {
-                if (isAnimatingPhase) {
-                    let actualRotationProgress = Math.max(0, phaseAnimationProgress);
-                    let easeProgress = actualRotationProgress < 0.5 
-                        ? 2 * actualRotationProgress * actualRotationProgress 
-                        : 1 - Math.pow(-2 * actualRotationProgress + 2, 2) / 2;
-                    
-                    offset1 = -Math.PI / 2 * easeProgress;
-                    offset2 = Math.PI / 2 * easeProgress;
-                } else {
-                    offset1 = -Math.PI / 2;
-                    offset2 = Math.PI / 2;
-                }
+const $ = id => document.getElementById(id);
+const slF = $('sl-f'), slA = $('sl-a'), slPhi = $('sl-phi');
 
-                re1 = Math.cos(angle + offset1) * 0.5;
-                im1 = Math.sin(angle + offset1) * 0.5;
-                re2 = Math.cos(-angle + offset2) * 0.5;
-                im2 = Math.sin(-angle + offset2) * 0.5;
-            }
+function syncPhiUI(final) {
+    slPhi.value = Math.round(S.phiDeg);
+    $('out-phi').textContent = `${Math.round(S.phiDeg)}°`;
+    $('btn-cos').setAttribute('aria-pressed', String(isCos() && !S.anim));
+    $('btn-sin').setAttribute('aria-pressed', String(isSin() && !S.anim));
+    if (final) renderFormula(); else valuesEl && renderFormulaValuesOnly();
+}
+function renderFormulaValuesOnly() {
+    const c = half();
+    valuesEl.innerHTML = `A = <b>${S.A.toFixed(2)}</b> · f = <b>${S.f.toFixed(1)} Hz</b> · φ = <b>${Math.round(S.phiDeg)}°</b> · c₊₁ = <b>${c.toFixed(3)}∠${Math.round(S.phiDeg)}°</b>`;
+}
 
-            drawVector(cx, cy, cx + re1 * scale * 2, cy - im1 * scale * 2, '#4f46e5', 3);
-            drawVector(cx, cy, cx + re2 * scale * 2, cy - im2 * scale * 2, '#f43f5e', 3);
+function preset(target) {
+    if (S.anim) S.phiDeg = S.anim.to;
+    const from = S.phiDeg;
+    resetTrace();
+    if (Math.abs(from - target) < 0.01) { S.anim = null; syncPhiUI(true); refreshStatus(); return; }
+    S.anim = { from, to: target, el: 0 };
+    const msg = (from === 0 && target === -90) ? 'Aplicando operador −j: z₊ gira −90°, z₋ gira +90°'
+              : (from === -90 && target === 0) ? 'Aplicando operador +j: z₊ gira +90°, z₋ gira −90°'
+              : `Rotando la fase: φ → ${target}°`;
+    setStatus(msg, 'anim');
+    syncPhiUI(false);
+}
 
-            const sumRe = re1 + re2;
-            const sumIm = im1 + im2;
-            drawVector(cx, cy, cx + sumRe * scale * 2, cy - sumIm * scale * 2, '#10b981', 4);
+function togglePlay() {
+    if (S.finished) { resetTrace(); S.playing = true; }
+    else S.playing = !S.playing;
+    $('btn-play').setAttribute('aria-pressed', String(!S.playing));
+    $('btn-play').querySelector('.ico').textContent = S.playing ? '⏸️' : '▶️';
+    $('btn-play').querySelector('.lbl').textContent = S.playing ? 'Pausar' : 'Reproducir';
+    refreshStatus();
+}
+function updatePlayButton() {
+    const showPlay = !S.playing || S.finished;
+    $('btn-play').setAttribute('aria-pressed', String(!S.playing));
+    $('btn-play').querySelector('.ico').textContent = showPlay ? '▶️' : '⏸️';
+    $('btn-play').querySelector('.lbl').textContent = showPlay ? 'Reproducir' : 'Pausar';
+}
+function toggle(key, btnId) { S[key] = !S[key]; $(btnId).setAttribute('aria-pressed', String(S[key])); }
+function toggleContinuous() { toggle('continuous', 'btn-cont'); if (!S.continuous && S.t > TWIN) resetTrace(); if (S.continuous && S.finished) { S.finished = false; } refreshStatus(); }
+function setSpeed(sp) {
+    S.speed = sp; $('out-speed').textContent = `${sp}×`;
+    document.querySelectorAll('#speed-seg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.s === sp)));
+}
+function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('euler-theme', theme); } catch (e) {}
+    const dark = theme === 'dark';
+    $('btn-theme').querySelector('.ico').textContent = dark ? '☀️' : '🌙';
+    $('btn-theme').querySelector('.lbl').textContent = dark ? 'Claro' : 'Oscuro';
+    readColors();
+}
 
-            const anglePi = (angle % (2 * Math.PI)) / Math.PI;
-            let htmlContent = formatMathString(currentMode === 'cos', true, anglePi, re1, im1);
-            htmlContent += formatMathString(currentMode === 'cos', false, anglePi, re2, im2);
-            
-            htmlContent += `
-                <div class="flex items-center gap-3 mt-1 pt-1 border-t border-slate-300">
-                    <div class="w-40 text-right font-bold text-slate-500">Suma Real</div>
-                    <div class="w-4 text-center text-slate-500">=</div>
-                    <div class="w-32 text-left font-bold text-emerald-600">
-                        ${sumRe.toFixed(3)} ${sumIm >= 0 ? '+' : '-'} j${Math.abs(sumIm).toFixed(3)}
-                    </div>
-                </div>
-            `;
-            liveValues.innerHTML = htmlContent;
+// Botones de velocidad
+for (const sp of SPEEDS) {
+    const b = document.createElement('button'); b.dataset.s = sp; b.textContent = `${sp}×`;
+    b.addEventListener('click', () => setSpeed(sp)); $('speed-seg').appendChild(b);
+}
 
-            let isCriticalPoint = pauseFrames > 0 && pauseFrames === Math.round(40 / speedMultiplier); 
+slF.addEventListener('input', () => { S.f = +slF.value; $('out-f').textContent = `${S.f.toFixed(1)} Hz`; resetTrace(); renderFormulaValuesOnly(); scheduleFormula(); });
+slA.addEventListener('input', () => { S.A = +slA.value; $('out-a').textContent = S.A.toFixed(2); resetTrace(); scheduleFormula(); renderFormulaValuesOnly(); });
+slPhi.addEventListener('input', () => { S.anim = null; S.phiDeg = +slPhi.value; syncPhiUI(false); resetTrace(); scheduleFormula(); });
 
-            if (time <= maxTime && !isAnimatingPhase) {
-                historyReal.push({x: time, y: sumRe});
-                historyImag.push({x: time, y: sumIm});
-                historySum.push({x: time, y: sumRe});
+$('btn-cos').addEventListener('click', () => preset(0));
+$('btn-sin').addEventListener('click', () => preset(-90));
+$('btn-play').addEventListener('click', togglePlay);
+$('btn-reset').addEventListener('click', () => { if (S.anim) { S.phiDeg = S.anim.to; S.anim = null; syncPhiUI(true); } resetTrace(); });
+$('btn-cont').addEventListener('click', toggleContinuous);
+$('btn-h2t').addEventListener('click', () => toggle('headToTail', 'btn-h2t'));
+$('btn-crit').addEventListener('click', () => { toggle('pauseAtCrit', 'btn-crit'); if (!S.pauseAtCrit && S.hold > 0) { S.hold = 0; refreshStatus(); } });
+$('btn-theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 
-                if (isCriticalPoint) {
-                    critReal.push({x: time, y: sumRe});
-                    critImag.push({x: time, y: sumIm});
-                    critSum.push({x: time, y: sumRe});
-                }
-            } else if (time > maxTime) {
-                isStopped = true;
-                statusMsg.innerText = "Estado: Simulación Finalizada (2s)";
-                statusMsg.className = "text-[10px] mt-4 font-bold text-rose-600 uppercase tracking-tighter text-center bg-rose-50 py-1 rounded";
-            }
+document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' && e.key !== ' ' && !/^[a-z+\-]$/i.test(e.key)) return; // las flechas siguen moviendo los deslizadores
+    const i = SPEEDS.indexOf(S.speed);
+    switch (e.key.toLowerCase()) {
+        case ' ': if (tag === 'BUTTON' || tag === 'SUMMARY') return; e.preventDefault(); togglePlay(); break;
+        case 'r': $('btn-reset').click(); break;
+        case 'c': preset(0); break;
+        case 's': preset(-90); break;
+        case 'm': toggleContinuous(); break;
+        case 'h': $('btn-h2t').click(); break;
+        case 'p': $('btn-crit').click(); break;
+        case 't': $('btn-theme').click(); break;
+        case '+': case '=': setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]); break;
+        case '-': case '_': setSpeed(SPEEDS[Math.max(0, i - 1)]); break;
+    }
+});
 
-            compChart.data.datasets[0].data = historyReal;
-            compChart.data.datasets[1].data = historyImag;
-            compChart.data.datasets[2].data = critReal;
-            compChart.data.datasets[3].data = critImag;
-            
-            resultChart.data.datasets[0].data = historySum;
-            resultChart.data.datasets[1].data = critSum;
-            
-            compChart.update('none');
-            resultChart.update('none');
-        }
+// Guía: cerrar al tocar fuera
+const guide = document.querySelector('details.guide');
+document.addEventListener('click', e => { if (guide.open && !guide.contains(e.target)) guide.open = false; });
 
-        function drawVector(x1, y1, x2, y2, color, width) {
-            ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
-            ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-            ctx.fillStyle = color; ctx.beginPath();
-            const a = Math.atan2(y2-y1, x2-x1);
-            ctx.moveTo(x2, y2);
-            ctx.lineTo(x2-12*Math.cos(a-0.4), y2-12*Math.sin(a-0.4));
-            ctx.lineTo(x2-12*Math.cos(a+0.4), y2-12*Math.sin(a+0.4));
-            ctx.fill();
-        }
+// En móvil la barra de controles es fija: reservar su alto
+const toolbar = document.querySelector('.toolbar'), appEl = document.querySelector('.app');
+const reserveToolbar = () => { appEl.style.paddingBottom = FIT.matches ? '' : (toolbar.offsetHeight + 12) + 'px'; };
+if ('ResizeObserver' in window) new ResizeObserver(reserveToolbar).observe(toolbar);
+FIT.addEventListener?.('change', reserveToolbar);
 
-        function loop() {
-            if (!simInitialized) return; // Salvaguardia para no correr si no se ha iniciado
+/* =====================================================================
+   BUCLE PRINCIPAL (independiente de los Hz del monitor)
+   ===================================================================== */
+let last = performance.now();
+function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    step(dt);
+    updatePlayButton();
+    drawPlane();
+    drawTimeChart(compV, compSeries());
+    drawTimeChart(resultV, resultSeries(), { crit: true });
+    drawSpectrum();
+    updateLive();
+    requestAnimationFrame(frame);
+}
 
-            if (isAnimatingPhase) {
-                phaseAnimationProgress += 0.015; 
-                if (phaseAnimationProgress >= 1.0) {
-                    phaseAnimationProgress = 1.0;
-                    isAnimatingPhase = false;
-                    
-                    if (isUserPaused) {
-                        statusMsg.innerText = "Estado: Pausado por Usuario";
-                        statusMsg.className = "text-[10px] mt-4 font-bold text-amber-600 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
-                    } else {
-                        statusMsg.innerText = "Estado: En marcha";
-                        statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
-                    }
-                }
-                drawComplexPlane();
-            } else if (!isStopped && !isUserPaused) {
-                if (pauseFrames > 0) {
-                    pauseFrames--;
-                } else {
-                    let timeStep = 0.007 * speedMultiplier; 
-                    
-                    time += timeStep;
-                    
-                    let currentAngle = time * 2 * Math.PI * f;
-                    let targetCrit = Math.floor(currentAngle / (Math.PI / 2));
-                    
-                    if (targetCrit > lastCrit && lastCrit !== -1) {
-                        time = (targetCrit * Math.PI / 2) / (2 * Math.PI * f);
-                        lastCrit = targetCrit;
-                        
-                        pauseFrames = Math.round(40 / speedMultiplier); 
-                        
-                        statusMsg.innerText = "Estado: Punto Crítico";
-                        statusMsg.className = "text-[10px] mt-4 font-bold text-amber-500 uppercase tracking-tighter text-center bg-amber-50 py-1 rounded";
-                    } else {
-                        if (lastCrit === -1) lastCrit = targetCrit;
-                        if (pauseFrames === 0 && !isStopped) {
-                            statusMsg.innerText = "Estado: En marcha";
-                            statusMsg.className = "text-[10px] mt-4 font-bold text-emerald-600 uppercase tracking-tighter text-center bg-slate-50 py-1 rounded";
-                        }
-                    }
-                }
-                drawComplexPlane();
-            }
-            requestAnimationFrame(loop);
-        }
-
-        rangeF.addEventListener('input', resetSim);
-        initCharts();
-        
-        // Ciclo de verificación para asegurar que MathJax está listo antes de habilitar todo
-        function checkReadyState() {
-            if (window.MathJax && window.MathJax.typesetPromise) {
-                // Habilitar botones visual y funcionalmente
-                const enableBtn = (id, hoverClass) => {
-                    const btn = document.getElementById(id);
-                    btn.disabled = false;
-                    btn.classList.remove('opacity-50', 'cursor-not-allowed');
-                    btn.classList.add(hoverClass);
-                };
-                
-                enableBtn('btnCos', 'hover:bg-slate-50');
-                enableBtn('btnSin', 'hover:bg-slate-50');
-                enableBtn('btnMainReset', 'hover:bg-slate-700');
-
-                // Actualizar mensajes iniciales
-                document.getElementById('formulaContainer').innerHTML = '<span class="text-slate-500 font-sans text-sm">Sistemas listos. Selecciona Modo Coseno o Modo Seno para iniciar la simulación.</span>';
-                document.getElementById('formulaContainer').classList.remove('animate-pulse');
-                
-                // Dibujar el canvas por primera vez (vacío, solo ejes)
-                drawComplexPlane();
-            } else {
-                setTimeout(checkReadyState, 100);
-            }
-        }
-
-        // Iniciar la verificación de carga
-        checkReadyState();
-
-    </script>
+setTheme(document.documentElement.dataset.theme || 'light');
+setSpeed(S.speed);
+reserveToolbar();
+resetTrace();
+renderFormula(true);
+if (window.__mathPending) window.onMathReady();
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>
