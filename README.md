@@ -110,7 +110,8 @@ Mover cualquier deslizador reinicia el trazado en t = 0.
 ## Otros simuladores
 
 - [Emisión estimulada interactiva](https://manueldelahoz.github.io/emision-estimulada-interactiva/): sistema láser de tres niveles con absorción, emisión espontánea y estimulada, inversión de población y umbral láser.
-- [Fórmula de Euler interactiva](https://manueldelahoz.github.io/formula-de-euler-interactiva/): e^{jθ} en el círculo unitario, con ángulos, proyecciones cos/sin y vueltas.
+- [Fórmula de Euler interactiva](https://manueldelahoz.github.io/formula-de-euler-interactiva/): e^{jθ} en el círculo unitario, con sus partes real e imaginaria.
+- [Índice de modulación AM](https://manueldelahoz.github.io/Indice-de-modulacion/): señal AM, detector de envolvente y espectro según el índice de modulación μ.
 
 ## Licencia
 
